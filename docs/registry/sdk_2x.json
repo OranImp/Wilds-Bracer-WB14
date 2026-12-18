@@ -12,6 +12,14 @@
     "cancel": ["token"],
     "settle": ["token", "route", "pay"]
   },
+  "bracer_model": {
+    "claim": ["id", "who", "on", "phase"],
+    "released": ["id", "who"]
+  },
+  "bracer_animation": {
+    "preference": ["id"],
+    "prefer": ["id", "choice"]
+  },
   "current": {
     "weapon": "string", "frame": "number", "generation": "number", "serial": "number",
     "phase": "string", "reserve": "number", "remaining": "number", "can_pay": "boolean"

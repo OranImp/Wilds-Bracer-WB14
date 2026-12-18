@@ -17,12 +17,12 @@ from tools import build_player, player_registry
 SPEC = json.loads((ROOT/"docs/registry/sdk_2x.json").read_bytes())
 
 
-def signatures(source):
-    for name, expected in SPEC["player"].items():
+def signatures(source, channel="player"):
+    for name, expected in SPEC[channel].items():
         methods = re.findall(r"^\s*function api\."+name+r"\(([^)]*)\)", source, re.M)
-        assert len(methods) == 1, f"player.{name}: missing or duplicate method"
+        assert len(methods) == 1, f"{channel}.{name}: missing or duplicate method"
         actual = [arg.strip() for arg in methods[0].split(",")]
-        assert actual == expected, f"player.{name}: expected {expected}, got {actual}"
+        assert actual == expected, f"{channel}.{name}: expected {expected}, got {actual}"
 
 
 def schema(channel):
@@ -119,6 +119,11 @@ def check(lib, source, host):
 
     observer(lib, source, collect)
     h.case(lib, host, None, 10, "contract", PROBE + """
+        assert(mod.bracer_model.claim("wp10","contract",true))
+        assert(mod.bracer_model.released("wp10","contract"))
+        assert(mod.bracer_model.claim("wp10","contract",false))
+        assert(mod.bracer_animation.preference("wp10")=="auto")
+        assert(not mod.bracer_animation.prefer("wp10","unsupported"))
         for _,id in ipairs({9,10}) do
             switch(id)
             local view=assert(mod.weapon_sdk.current("wp"..string.format("%02d",id)))
@@ -140,6 +145,12 @@ if __name__ == "__main__":
     permissions([s["observer_writes"] for s in slots.values()], adapters)
     api = build_player.source("player/weapon_sdk")
     signatures(api)
+    claims = build_player.source("player/claims")
+    prefs = build_player.source("native2/gauntlet_animation")
+    signatures(claims, "bracer_model")
+    signatures(prefs, "bracer_animation")
+    reject(signatures, "bracer_model.claim", claims.replace("api.claim(", "api.replaced("), "bracer_model")
+    reject(signatures, "bracer_animation.prefer", prefs.replace("(id,choice)", "(choice,id)"), "bracer_animation")
     reject(signatures, "player.current", api.replace("function api.current(", "function api.renamed("))
     reject(signatures, "player.settle", api.replace("settle(token,route,pay)", "settle(token,pay,route)"))
     reject(permissions, "observer writes", [True], adapters)
@@ -155,4 +166,4 @@ if __name__ == "__main__":
     host = build_player.host().decode()
     for lib in (lua51, lua54):
         check(lib, source, host)
-    print("PASS 7 deliberate interface breaks rejected")
+    print("PASS 9 deliberate interface breaks rejected")
