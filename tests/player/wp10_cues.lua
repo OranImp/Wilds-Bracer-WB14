@@ -225,6 +225,7 @@ else
     elseif mode=="fx_count" then assert(fx.state=="fault" and plays==2)
     else
         assert(fx.state=="playing" and plays==2 and fx.plays==1 and fx.bursts==1,fx.error or fx.state)
+        if expect_wb14_blue then assert(fx.tint_001=="blue" and fx.tint_020=="blue") end
         assert(fx.mount=="forearm" and fx.gesture==not z)
         if mode=="visible" then assert(sets==0) end
         if mode=="model" then assert(ms.writes==2) end

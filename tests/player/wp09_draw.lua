@@ -27,7 +27,21 @@ local function bind_pose()
     o.current_state.hunter=hunterObj
     o.current_state.action_object=action
 end
-if scenario=="draw_motion_stop" then
+local sprint=scenario:match("^sprint_")
+if sprint then
+    -- cDash -> cWpOn, weapon drawn on the following frame. Holding
+    -- sprint would switch to cWpMoveOff after ~500 ms without an attack.
+    if scenario=="sprint_shift" then
+        function action:get_type_definition() return {get_full_name=function()return o.current_state.action end} end
+        input=mergedVInput;o.input_command=cmdCtrlObj
+        keyState[16]=true;mergedState[11]=true;set_driver_echo(true)
+        mod.hotkey.game_map={[16]="ATTACK_SP_B"}
+    end
+    local stop=scenario=="sprint_stop"
+    o.current_state={category=0,index=stop and 12 or 9,
+        action="app.PlayerCommonAction."..(stop and "cDashStop" or "cDash"),
+        bank=201,motion=stop and 110 or 100}
+elseif scenario=="draw_motion_stop" then
     -- The other recorded transition began at 411336 ms, leaving a run.
     o.current_state={category=0,index=11,action="app.PlayerCommonAction.cRunStop",bank=11,motion=51}
     if echo_case then o.current_state.bank=201;o.current_state.motion=60 end
@@ -58,7 +72,7 @@ if scenario=="draw_sample" or scenario=="draw_sample_timeout" then
     if scenario=="draw_sample_timeout" then now=now+1 end
 end
 press(true)
-if echo_case=="same" then assert(mod.stats.driver_input.shield>0) end
+if echo_case=="same" or scenario=="sprint_shift" then assert(mod.stats.driver_input.shield>0) end
 unchanged()
 if scenario=="draw_empty" or scenario=="draw_sample_timeout" or scenario=="draw_off" or scenario=="draw_unready"
     or scenario=="stale_start" or scenario=="dead_start" then
@@ -67,7 +81,7 @@ end
 assert(drawCalls==1)
 if scenario=="draw_error" or scenario=="draw_reject" then rejected();return end
 assert(d.drawing and stat.state=="drawing" and calls==0)
-local held=scenario=="draw_hold" or scenario=="draw_nested" or echo_case~=nil
+local held=scenario=="sprint_shift" or scenario=="draw_hold" or scenario=="draw_nested" or echo_case~=nil
 now=now+.01
 if echo_case then set_driver_echo(true) end
 press(held);unchanged()
@@ -88,9 +102,39 @@ if echo_case then
 end
 if scenario=="bad_pose" then o.current_state.motion=9 end
 if scenario=="draw_stale_pose" then now=now+.50 end
-press(held)
+-- A sample-only callback can now confirm the carrier without dispatch.
+-- Keep this cancellation matrix before the first complete drawn poll.
+local sample_carrier=echo_case~=nil and mod.driver_dash~=nil
+press(held,sample_carrier)
 if scenario=="bad_pose" or scenario=="draw_stale_pose" then rejected();return end
 assert(d.drawing and d.drawing.entered and calls==0)
+if sprint then
+    if scenario=="sprint_interrupt" then
+        current("cWpMoveOff",1,11,20,3);press(false);rejected();return
+    end
+    if scenario=="sprint_shift" then set_driver_echo(false);mergedState[3]=true end
+    weaponDrawn=true;now=now+.016
+    if scenario=="sprint_axe" then axe=true;mode=api.axe_mode;route="axe";control=cb.axe
+    elseif scenario=="sprint_stale" then o.current_state.action_object=other
+    elseif scenario=="sprint_refuse" then refuse=true end
+    press(false,true);assert(calls==0 and d.drawing)
+    press(false)
+    if scenario=="sprint_stale" then rejected();return end
+    if scenario=="sprint_refuse" then
+        unchanged();assert(calls==1 and not d.drawing and not control.pending)
+        press(false);assert(calls==1);return
+    end
+    assert(stat.submitted==1 and stat.route==route and calls==1 and not d.drawing,"missed sprint window")
+    local ticket=assert(control.pending)
+    unchanged();press(true);unchanged();assert(calls==1)
+    if scenario=="sprint_shift" then
+        o.current_state={category=2,index=api.quick_attack_index,action="app.Wp09Action.cSwordDashSlash"}
+    end
+    confirm_driver()
+    assert(o.pay(ticket,route) and ledger.reserve==reserve-100 and ledger.serial==initial+1)
+    assert(drawCalls==1 and calls==1 and mod.stats.weapon_sdk.paid==1 and mod.stats.errors==0)
+    return
+end
 if echo_case=="tap" then set_driver_echo(false);mod.driver_input.begin_frame() end
 unchanged()
 if scenario=="draw_interrupt" then current("cWpOff",1,10,20,2)
@@ -119,7 +163,7 @@ elseif scenario=="draw_other" then isMasterFlag=false
 elseif scenario=="draw_release" then mod.active_plugin.on_teardown()
 elseif scenario=="draw_repeat" then held=true
 elseif scenario=="draw_serial" then ledger.serial=initial+1;initial=ledger.serial end
-press(held)
+press(held,sample_carrier)
 if not d.drawing then
     assert(stat.cancelled==1)
     local expected={draw_interrupt=true,draw_pause=true,draw_tent=true,draw_disabled=true,draw_conflict=true,

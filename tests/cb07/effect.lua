@@ -49,6 +49,9 @@ local function obj(kind,fields)
             return obj("via.Joint")
         elseif name:match("^requestEffect%(") then
             local el=a.item
+            if expect_wb14_blue then
+                check(el.owned and el.ColorEnable==true and el.Color and el.Color.rgba==0xFFFF0000)
+            end
             check(not target.dead and el.Owner==target and el.JointName==joint)
             check(joint=="L_ForearmTwist_HJ_02" and target.kind=="via.GameObject")
             check(el.resource.get_ResourcePath:find(plays%2==0 and "_001.efx" or "_020.efx",1,true))
@@ -185,6 +188,7 @@ elseif scenario=="fx_list" or scenario=="fx_slot_set" or scenario=="fx_slot_get"
 elseif scenario=="body" or scenario=="canonical" or scenario=="copy" then
     assert(st.state=="playing" and st.plays==1 and st.bursts==1 and plays==2,st.error or st.state)
     assert(st.loop_asset=="001" and st.burst_asset=="020" and st.verified=="020")
+    if expect_wb14_blue then assert(st.tint_001=="blue" and st.tint_020=="blue") end
     assert(st.gesture and st.frame==25 and st.copied_holder==(scenario=="copy"))
     now=now+.2
     local old=assert(fx.capture(hunter))

@@ -152,7 +152,7 @@ elseif mode=="timeout" or mode=="ending" then
     if mode=="ending" then s.phase="ending" end
     break_wound()
     near(s.reserve,cost+quarter);assert(s.remaining==0 and st.seconds==0)
-elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
+elseif mode:match("^ctx_") or mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
     or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
     or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack"
     or mode=="missing_basic" or mode=="missing_holder" or mode=="reflect_error" or mode=="wrong_basic" then
@@ -162,6 +162,34 @@ elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="
     basic.Category=category
     damage._Category=category==1 and 0 or 1
     local enemy=object("app.EnemyCharacter",3022,{get_ContextHolder=holder})
+    local lookups=0
+    if mode:match("^ctx_") then
+        enemy.get_ContextHolder=nil
+        local function getter(name,kind,params)
+            return {get_name=function()return name end,get_num_params=function()return params or 0 end,
+                get_return_type=function()return {get_full_name=function()return kind end} end}
+        end
+        local props={
+            getter("get_EnemyContext","app.cEnemyContext"),
+            getter("get__Context","app.cEnemyContextHolder"),
+            getter("get_TargetContext","app.cEnemyContext"),
+            getter("get_EmContext","app.cEnemyContext",1),
+            getter("get_Context","app.cHunterContext"),
+        }
+        local td=enemy:get_type_definition()
+        function td:get_methods() lookups=lookups+1;return props end
+        function enemy:get_type_definition() return td end
+        local function wrong() lookups=lookups+100;return em end
+        enemy.get_TargetContext=wrong;enemy.get_EmContext=wrong;enemy.get_Context=wrong
+        if mode=="ctx_direct" then enemy.get_EnemyContext=em
+        elseif mode=="ctx_holder" then enemy.get__Context=holder
+        elseif mode=="ctx_declined" then
+            enemy.get_EnemyContext=object("app.cHunterContext",3040,{Basic=basic})
+        elseif mode=="ctx_next" then
+            enemy.get_EnemyContext=function() error("not ready") end
+            enemy.get__Context=holder
+        end
+    end
     local target=object("via.GameObject",3023,{get_Tag="Enemy",["getComponent(System.Type)"]=enemy})
     local hit=object("app.HitInfo",3024,{["<AttackData>k__BackingField"]=attack,["<DamageData>k__BackingField"]=damage,
         ["<AttackOwner>k__BackingField"]=mode=="other_hit" and object("via.GameObject",3999) or goObj,["<DamageOwner>k__BackingField"]=target,
@@ -172,7 +200,7 @@ elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="
     if mode=="stale_target" then target.dead=true end
     if mode=="bad_attack" then attack._Attack=0/0 end
     if mode=="sensor_contact" then damage.IsSensorCollision=true end
-    local fallback_reason=({no_category="category",missing_holder="holder",missing_basic="basic",
+    local fallback_reason=({ctx_declined="holder_type",no_category="category",missing_holder="holder",missing_basic="basic",
         wrong_basic="basic",reflect_error="reflection"})[mode]
     if mode=="no_category" then basic.Category=nil end
     if mode=="missing_holder" then enemy.get_ContextHolder=nil end
@@ -191,7 +219,8 @@ elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="
             f.pre({[2]=hunterObj,[3]=hit});f.post(0)
         end
     end
-    local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid") and
+    local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid"
+        or mode=="ctx_direct" or mode=="ctx_holder" or mode=="ctx_next") and
         (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (fallback_reason and 1 or 0)
     if mode=="invalid_then_valid" then
         damage.IsSensorCollision=true;strike();strike();damage.IsSensorCollision=false
@@ -204,6 +233,11 @@ elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="
         assert(st.fallbacks==2 and st.last_fallback==fallback_reason)
     elseif reward>0 then assert((st.fallbacks or 0)==0 and st.last_category==category) end
     assert(st.contacts==(reward==0 and 0 or 2))
+    if mode:match("^ctx_") then
+        assert(lookups==1 and st.context_metadata)
+        if mode=="ctx_declined" then assert(not st.context_source)
+        else assert(st.context_source==(mode=="ctx_direct" and "get_EnemyContext" or "get__Context")) end
+    end
     near(s.remaining,seconds);assert(st.seconds==0)
 else
     pay()

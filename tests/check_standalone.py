@@ -15,6 +15,9 @@ SDK = h.read("standalone_sdk")
 BOOT = h.BOOT.replace("not mod.weapons[3].engine",
                       "not mod.weapons[3] and not mod.stats.weapon_host.engines.wp03")
 assert BOOT != h.BOOT
+ONE_PRESS = ("tap_ready tap_idle tap_stop tap_moving tap_dash tap_axe tap_sample tap_poll_only "
+             "tap_interrupted tap_refused wrong_motion retry_run retry_dodge retry_refused retry_timeout").split()
+CONTEXT = ["ctx_direct", "ctx_holder", "ctx_next", "ctx_declined"]
 MODES = ("missing refused inactive natural limit full duplicate regrow_offscreen timeout ending hud hit weak small sensor other_hit "
          "animal shell bad_damage sensor_contact contact_swap invalid_then_valid no_category missing_holder missing_basic wrong_basic reflect_error stale_target bad_attack "
          "foreign no_key no_context tent pause healed wrong_index disabled no_master failed_read other_provider "
@@ -37,6 +40,17 @@ def reference(path):
         types = {v["name"]: v["fields"] for v in tomllib.loads(read("AscendanceLongSword.toml").decode("utf-8-sig"))["types"]
                  if "fields" in v}
         pak = read("AscendanceLongSword.pak")
+
+    # Original 1.15 EPV. For both 001 and 020 the serialized ColorB
+    # parameter is solid blue, not the white default on a bare element.
+    off, = (off for lo, hi, off, n, raw, flags, _ in struct.iter_unpack("<IIQQQQQ", pak[16:16+116*48])
+            if (lo, hi) == (3944914979, 1738533523) and n == raw == 5781 and not flags & 15)
+    epv = pak[off:off+5781]
+    assert sha(epv) == "eb746d29c4b278feb8078842064413dfe38f5b5cf9c2a52266bddd7779b5a82f"
+    for pos in (2352, 4288):
+        assert epv[pos:pos+12] == "ColorB".encode("utf-16le")
+        assert struct.unpack_from("<I", epv, pos+36) == (0xFFFF0000,)
+    print("PASS 1.15 EPV ColorB, 001 loop and 020 burst")
 
     def settings(size, digest):
         data, = (pak[off:off+n] for _, _, off, n, raw, flags, _ in struct.iter_unpack("<IIQQQQQ", pak[16:16+116*48])
@@ -130,7 +144,8 @@ end'''
     modes = ("ignite z stowed_z restart ordinary expiry claim manual_yield switch foreign_user missing_joint "
              "missing_cog dead_provider takeover late_claim slot path no_method delayed late_bank").split()
     for mode in modes:
-        h.case(lib, host, engine, 10, mode, cues, BOOT, SDK, provider_mode="absent", cue_clock="advancing")
+        h.case(lib, host, engine, 10, mode, cues, BOOT, SDK, provider_mode="absent", cue_clock="advancing",
+               expect_wb14_blue=True)
     for mode in ("partial", "broken", "upgrade"):
         test = ('provider="present"\n' if mode == "upgrade" else "") + cues
         h.case(lib, host, engine, 10, "native", test+'\nassert(mod.stats.l0.mode=="unknown")', BOOT, SDK,
@@ -147,9 +162,23 @@ switch(3);assert(not mod.active_plugin and not b.current() and not mod.native_hu
 assert(mod.stats.errors==0)
 """, BOOT, SDK, provider_mode="absent")
     print("PASS", lib.__name__, "28 no-provider / partial / changed-provider cases")
+    glaive = ("dash_shift dash_late dash_mouse dash_pad dash_rebind "
+              "dash dash_move dash_stop move_stop dash_interrupt dash_empty dash_alias dash_drawn move_alias").split()
+    shield = ("sprint_shift sprint_sword sprint_axe sprint_stop sprint_stale sprint_interrupt sprint_refuse").split()
+    for mode in glaive:
+        h.case(lib, host, engine, 10, mode, h.read("wp10_driver_lock"), h.BOOT, SDK, provider_mode="present")
+    if engine:
+        for mode in ONE_PRESS:
+            h.case(lib, host, engine, 9, mode, h.DRAW_BASE+h.read("wp09_one_press"), None, SDK, provider_mode="present")
+        print("PASS", len(ONE_PRESS), "single-press CB draw cases with 1.15")
+        for mode in shield:
+            h.case(lib, host, engine, 9, mode, h.DRAW_BASE+h.read("wp09_draw"), None, SDK, provider_mode="present")
+    h.case(lib, host, engine, 10, "z", h.cue_fixture(), h.BOOT, SDK, provider_mode="present",
+           expect_wb14_blue=True, cue_clock="advancing")
+    print("PASS", lib.__name__, len(glaive)+(len(shield) if engine else 0), "sprint cases and blue forearm")
     total = 0
     for weapon in ((10, 9) if engine else (10,)):
-        for mode in MODES + (CB if weapon == 9 else []):
+        for mode in MODES + CONTEXT + (CB if weapon == 9 else []):
             h.case(lib, host, engine, weapon, mode, h.read("recovery"), BOOT, SDK, provider_mode="absent",
                    scar_api=False if mode == "missing" else "refused" if mode == "refused" else True)
             total += 1
@@ -157,7 +186,7 @@ assert(mod.stats.errors==0)
     if engine:
         cases = ("inactive", "limit", "duplicate", "other_provider", "hud", "foreign", "small", "weak",
                  "hit", "animal", "missing_holder", "missing_basic", "wrong_basic", "no_category",
-                 "reflect_error", "contact_swap")
+                 "reflect_error", "contact_swap", *CONTEXT)
         for weapon in (9, 10):
             for mode in cases:
                 h.case(lib, host, engine, weapon, mode, h.read("recovery"), h.BOOT, SDK,
@@ -192,10 +221,16 @@ end
              "g_empty g_disabled g_no_draw g_expire g_swap g_reject").split()
     for mode in modes:
         h.case(h.lua54, host, engine, 9, mode, h.DRIVER, setup, SDK, provider_mode="absent", scar_api=True)
-    for mode in ("stowed", "draw_axe", "draw_reject", "draw_empty", "draw_repeat", "draw_swap"):
+    draws = ("stowed", "draw_axe", "draw_reject", "draw_empty", "draw_repeat", "draw_swap",
+             "sprint_shift", "sprint_sword", "sprint_axe", "sprint_stop", "sprint_interrupt", "sprint_stale", "sprint_refuse")
+    for mode in draws:
         h.case(h.lua54, host, engine, 9, mode, h.DRAW_BASE+h.read("wp09_draw"), setup, SDK,
                provider_mode="absent", scar_api=True)
-    print("PASS", len(modes)+6, "standalone CB input, ignition, declines and HUD cases")
+    for mode in ONE_PRESS:
+        h.case(h.lua54, host, engine, 9, mode, h.DRAW_BASE+h.read("wp09_one_press"), setup, SDK,
+               provider_mode="absent", scar_api=True)
+    print("PASS", len(ONE_PRESS), "single-press CB draw cases without provider")
+    print("PASS", len(modes)+len(draws), "standalone CB input, ignition, declines and HUD cases")
     name = "boost/wp09_fx115"
     block = p.standalone_module(name, p.player_effects(p.source(name)))
     assert host.count(block) == 1
@@ -210,12 +245,23 @@ end
     for mode in modes:
         lua = h.runtime(h.lua54)
         lua.globals().scenario = mode
+        lua.globals().expect_wb14_blue = True
         try:
             lua.execute(source, name="@standalone/cb_effect.lua")
         except Exception:
             print("FAILED no-provider shield effect", mode)
             raise
     print("PASS", len(modes), "standalone CB forearm ownership, timers and cleanup cases")
+    present = h.fixture("effect.lua").replace("-- EFFECT", """
+    mod.stats.player={generation=1}
+    function mod.bracer_source() return "provider" end
+""" + block)
+    for mode in ("body", "native", "takeover", "arm", "foreign", "expire"):
+        lua = h.runtime(h.lua54)
+        lua.globals().scenario = mode
+        lua.globals().expect_wb14_blue = True
+        lua.execute(present, name="@provider/cb_effect.lua")
+    print("PASS 6 provider-present CB blue forearm and ownership cases")
 
 
 def check(donor, template, original, package):

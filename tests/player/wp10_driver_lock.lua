@@ -25,10 +25,68 @@ function hunterObj:call(name,...)
 end
 local function sample(on)
     keyState[vk]=on
-    set_driver_echo(on and player_case=="retail")
+    if player_case=="dash_shift" or player_case=="dash_late" or player_case=="dash_mouse"
+        or player_case=="dash_pad" or player_case=="dash_rebind" then
+        -- Shift already holds DASH and ATTACK_SP_B. Physical Z adds
+        -- only the merged primary and secondary at 29866 ms.
+        keyState[16]=true;mergedState[11]=true;mergedState[3]=true
+        local echo=on and (player_case~="dash_late" or draws>0)
+        mergedState[0]=echo;mergedState[1]=echo
+        if player_case=="dash_mouse" then keyState[1]=on end
+        if player_case=="dash_pad" then padState[0]=on end
+        if player_case=="dash_rebind" then mod.hotkey.game_map={[16]="ATTACK_00"}
+        else mod.hotkey.game_map={[16]="ATTACK_SP_B"} end
+    else set_driver_echo(on and player_case=="retail") end
     tick(1,.016)
 end
 s.reserve=600
+-- Replay capture 33172. A moving draw may stay on cWpOn or become
+-- cWpMoveOn. Neither sprint nor a repeated key pays for the carrier.
+local sprint={
+    dash_shift={0,9,"cDash"},dash_late={0,9,"cDash"},dash_mouse={0,9,"cDash"},
+    dash_pad={0,9,"cDash"},dash_rebind={0,9,"cDash"},
+    dash={0,9,"cDash"},dash_move={0,9,"cDash"},dash_stop={0,12,"cDashStop"},
+    move_stop={1,16,"cMoveStop"},dash_interrupt={0,9,"cDash"},dash_empty={0,9,"cDash"},
+    dash_alias={0,8,"cDash"},dash_drawn={0,9,"cDash"},move_alias={1,17,"cMoveStop"},
+}
+local start=sprint[player_case]
+if start then
+    weaponDrawn=start[1]==1 or player_case=="dash_drawn"
+    if player_case=="dash_empty" then s.reserve=199 end
+    pose(start[1],start[2],start[3])
+    sample(false);sample(false);sample(true)
+    if player_case=="dash_mouse" or player_case=="dash_pad" or player_case=="dash_rebind"
+        or player_case=="dash_alias" or player_case=="dash_drawn" or player_case=="move_alias"
+        or player_case=="dash_empty" then
+        assert(requests==0 and draws==0 and not mp.active and not mp.pending and s.serial==0)
+        return
+    end
+    if not weaponDrawn then
+        assert(draws==1 and requests==0 and s.serial==0 and s.reserve==600,"missing sprint draw")
+        if player_case=="dash_interrupt" then
+            pose(0,17,"cDamaged");sample(false)
+            weaponDrawn=true;pose(1,14,"cIdle");tick(25,.016)
+            assert(requests==0 and not plugin.driver_busy() and s.serial==0 and s.reserve==600)
+            return
+        end
+        if player_case=="dash_move" then pose(1,1,"cWpMoveOn") end
+        if player_case=="dash_late" or player_case=="dash_shift" then
+            sample(true);assert(mod.stats.driver_input.samples>0 and not evalCmd(112,true))
+        end
+        sample(false);weaponDrawn=true;sample(true)
+    end
+    sample(false);tick(3,.016)
+    local active=assert(mp.active)
+    assert(active.stage=="spiral" and s.serial==1 and s.reserve==400 and requests==1)
+    for _=1,4 do
+        sample(true)
+        if player_case=="dash_shift" then assert(not evalCmd(112,true),"held Shift leaked a Z attack") end
+        sample(false)
+    end
+    assert(requests==1 and draws==(start[1]==0 and 1 or 0) and mp.active==active)
+    assert(not mod.input.peek() and mod.stats.weapon_sdk.paid==1 and mod.stats.errors==0)
+    return
+end
 if player_case=="cadence" then
     -- Retail Z edges relative to tick 6321, before the first independent
     -- mouse attack. Extend the quiet tail to catch a buffered re-entry.

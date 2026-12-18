@@ -92,14 +92,63 @@ do
     -- 1.15 uses the attack row coefficient (0.1 on all 138 rows), a
     -- weapon factor of 0.5, target class, weak hit and active-phase rates.
     -- Read named fields only. Never use a parts category as an enemy class.
+    -- Capture 33172: the old get_ContextHolder-only lookup fell back
+    -- on all 370 hits. Bind read-only properties of the actual enemy type
+    -- once. Retain just the names, never an enemy, method or context.
+    local contextType,holderType="app.cEnemyContext","app.cEnemyContextHolder"
+    local access={}
+    -- Never follow target, parent or attacker context properties.
+    local local_context={get_EnemyContext=true,get_EmContext=true,get_Context=true,get__Context=true,
+        get_EnemyContextHolder=true,get_EmContextHolder=true,get__ContextHolder=true}
+    local function bind_context(td)
+        local names={}
+        for _,m in ipairs(td:get_methods()) do
+            local name=m:get_name()
+            if local_context[name] and m:get_num_params()==0 then
+                local ret=m:get_return_type()
+                local ty=ret and ret:get_full_name()
+                if ty==contextType or ty==holderType then
+                    names[#names+1]=name
+                end
+            end
+        end
+        table.sort(names)
+        return names
+    end
+    local function read_context(enemy)
+        local kind=mod.typename(enemy)
+        if not kind then return nil,"component_type" end
+        local names=access[kind]
+        if not names then
+            local ok,list=pcall(bind_context,enemy:get_type_definition())
+            names=ok and list or {}
+            names[#names+1]="get_ContextHolder"
+            access[kind]=names
+            st.context_getters=table.concat(names,",")
+            st.context_metadata=ok
+        end
+        local reason="holder"
+        for _,name in ipairs(names) do
+            local ok,value=pcall(call,enemy,name)
+            if not ok then reason="reflection"
+            elseif live(value) then
+                local ty=mod.typename(value)
+                if ty==holderType then value=field(value,"_Em") end
+                if live(value) and mod.typename(value)==contextType then
+                    st.context_source=name
+                    return value
+                end
+                reason=ty==holderType and "context" or "holder_type"
+            end
+        end
+        return nil,reason
+    end
     local function category_of(target)
         local typ=sdk.typeof("app.EnemyCharacter")
         local enemy=typ and call(target,"getComponent(System.Type)",typ)
         if not live(enemy) then return nil,"component" end
-        local holder=call(enemy,"get_ContextHolder")
-        if not live(holder) or mod.typename(holder)~="app.cEnemyContextHolder" then return nil,"holder" end
-        local ctx=field(holder,"_Em")
-        if not live(ctx) or mod.typename(ctx)~="app.cEnemyContext" then return nil,"context" end
+        local ctx,reason=read_context(enemy)
+        if not ctx then return nil,reason end
         -- app.cEmModuleBasic.Category is app.EnemyDef.CATEGORY. Damage
         -- part indices and the two culling categories use different enums.
         local basic=field(ctx,"Basic")

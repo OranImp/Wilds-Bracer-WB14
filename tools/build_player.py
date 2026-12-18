@@ -17,7 +17,7 @@ from tools import build_cb07 as cb
 from tools import player_font, player_registry, player_shared
 
 PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
-STANDALONE_BUILD = "2.0.0-rc.6-hotfix.1" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
+STANDALONE_BUILD = "2.0.0-rc.6-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -229,7 +229,33 @@ def player_input(body):
 def standalone_module(name, body):
     """Keep the companion, CB07 and the pinned read-only adapter unchanged."""
     if name == "player/profiles":
-        return body + "\n" + source("player/standalone")
+        return body + "\n" + source("player/standalone") + "\n" + source("player/standalone_draw")
+    if name == "player/driver_input":
+        return cb.edit(body, [
+            ("local function independent()", "local function independent(sprinting)"),
+            ("or key.down(0x10) or", "or (not sprinting and key.down(0x10)) or"),
+            ('if vk~=z and command:match("^ATTACK_") and key.down(vk) then return true end',
+             'if vk~=z and command:match("^ATTACK_") and key.down(vk)\n'
+             '                and not (sprinting and vk==0x10 and command=="ATTACK_SP_B") then return true end'),
+            ('        if independent() then return false,"manual" end',
+             '        -- Identify held sprint only after validating both input streams.'),
+            ('        for _,i in ipairs(attack) do',
+             '        local sprinting=mod.driver_dash(merged,pad,button)\n'
+             '        if independent(sprinting) then return false,"manual" end\n'
+             '        for _,i in ipairs(attack) do'),
+            ('or independent() then return false,"changed"', 'or independent(sprinting) then return false,"changed"'),
+        ])
+    if name == "weapons/wp10_insect_glaive":
+        pose = "mod.glaive_driver_pose(cat,idx,short)"
+        return cb.edit(body, [
+            ("p.step_draw(now,short)", f"p.step_draw(now,{pose})"),
+            ("p.handle_driver(now,short)", f"p.handle_driver(now,{pose},short)"),
+        ])
+    if name == "player/wp10_draw":
+        return cb.edit(body, [
+            ("function p.handle_driver(now,short)", "function p.handle_driver(now,short,origin)"),
+            ("st.from=short", "st.from=origin or short"),
+        ])
     if name == "player/hud":
         # Preserve the companion build, its tests and the single HUD owner.
         route = source("player/standalone_hud")
@@ -290,7 +316,10 @@ def standalone_module(name, body):
         checks = native.replace('        local attachment="forearm"\n', '')
         checks = "\n".join("    " + line for line in checks.splitlines())
         selection = cb.edit(source("player/standalone_forearm"), [('            -- NATIVE_OWNER_CHECKS', checks)])
+        tint = ("        -- The two color defaults in the original EFX match the authored EPV.\n"
+                "        -- Do not tint the whole container or edit a shared element.")
         return cb.edit(body, [(native, selection),
+                              (tint, source("player/forearm_blue").rstrip()),
                               ('{id(a),id(tr),id(provider),attachment}', '{owner,id(tr),id(provider),attachment}'),
                               (player_shared.FX, player_shared.private(player_shared.FX))])
     return body
@@ -517,6 +546,28 @@ def receipt_driver(text):
     return cb.edit(text, edits)
 
 
+def single_press_draw(text):
+    """Share the checked non-forced draw call. Never retry an attack or a rejected draw."""
+    begin = "    function d.begin_draw(h,w,s,now)\n"
+    start = text.index(begin)
+    setup = text[text.index("        local id=ValueType.new(api.action_id)", start):
+                 text.index("        local r={generation=", start)]
+    send = text[text.index("        d.requesting=true", start):
+                text.index("    end\n\n    function d.step_draw", start)]
+    gate = text[text.index("        if sample then return end", start):
+                text.index('        local mode=w:call("get_Mode")', start)]
+    assert "id:set_field" in setup and "id,false)" in send and "unconfirmed_draw" in gate
+    return cb.edit(text, [
+        (setup, '        local run_stop=s.index==11 and type(s.action)=="string"\n'
+                '            and s.action:match("([^.]+)$")=="cRunStop"\n'),
+        ("        d.drawing=r\n", "        r.run_stop=run_stop;d.drawing=r\n"
+         "        st.carrier=nil;st.attack_from=nil\n"),
+        (send, "        send_draw(h,r)\n"),
+        (begin, "    local function send_draw(h,r)\n" + setup + send + "    end\n" + begin),
+        (gate, source("player/wp09_one_press")),
+    ])
+
+
 def standalone_charge_blade(text):
     """One authenticated wound callback for all WB14 owners. Keep CB clash proof."""
     start = text.index("    function rewards.scar_before(args)")
@@ -527,7 +578,7 @@ def standalone_charge_blade(text):
     assert 'attack:get_field("_WeaponType")~=9' in checks and 'tag:find("Shell"' in checks
     limit = "duration<=DEV.boost_seconds*DEV.boost_skill_rate_limit"
     assert text.count(limit) == 2
-    text = text.replace(limit, limit + "+30")
+    text = single_press_draw(text.replace(limit, limit + "+30"))
     return cb.edit(text, [
         (old_wound, source("player/wp09_recovery")),
         ("    function boost.hit(h,hit)\n",
