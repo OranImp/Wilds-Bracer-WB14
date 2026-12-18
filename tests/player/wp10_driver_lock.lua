@@ -29,6 +29,24 @@ local function sample(on)
     tick(1,.016)
 end
 s.reserve=600
+if player_case=="cadence" then
+    -- Retail Z edges relative to tick 6321, before the first independent
+    -- mouse attack. Extend the quiet tail to catch a buffered re-entry.
+    local keys={[0]=true,[11]=false,[99]=true,[111]=false,[114]=true,[123]=false,[140]=true,[143]=false}
+    local on,first=false,nil
+    weaponDrawn=false;pose(0,1,"cRun");sample(false);sample(false)
+    for frame=0,163 do
+        if keys[frame]~=nil then on=keys[frame] end
+        keyState[90]=on;set_driver_echo(on and frame~=0)
+        if frame==2 then weaponDrawn=true end
+        tick(1,1/60)
+        if frame==8 then first=assert(mp.active) end
+    end
+    assert(draws==1 and requests==1 and mp.active==first and motionFrame>150 and not mod.input.peek())
+    assert(plugin.stats.spirals==1 and s.serial==1 and mod.stats.weapon_sdk.paid==1)
+    assert(mod.stats.errors==0,mod.stats.error)
+    return
+end
 weaponDrawn=player_case~="retail"
 if weaponDrawn then pose(1,14,"cIdle") else pose(0,1,"cRun") end
 sample(false);sample(false);sample(true)

@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from bench.sdk_status import FORMAT
 from bench.existing import literals, lua51, lua54, runtime
-from tools import build_player as player
+from tools import build_player as player, player_font
 from tools import build_cb07 as cb
 from check_cb07 import effects, fixture
 
@@ -26,7 +26,7 @@ TICK, MARK, _ = MOCK["TESTS"].partition("-- 1. Bootstrap")
 assert MARK
 STUB = MOCK["HOSTED_ENGINE_STUB"].split('package.loaded["wb14.wp09_engine"] = ', 1)[1]
 assert "wp03" not in STUB
-STUB = ('local e=' + STUB + '\ne.wb14=_G.WB14_HOST;e.player_version=e.wb14.VERSION;e.alive=true\n'
+STUB = ('local e=' + STUB + '\ne.wb14=_G.WB14_HOST;e.player_version=e.wb14.VERSION;e.player_build=e.wb14.PLAYER_BUILD;e.alive=true\n'
         'e.wb14_effect_bridge=e.wb14.arm_events\n'
         'local function no()return false end\n'
         'e.driver115={key_confirm=no,begin_draw=no,step_draw=no,cancel_draw=no,can_settle=no,'
@@ -151,10 +151,40 @@ def replay(lib, host, engine):
     print("PASS", runtime(lib).lua_implementation, total, "CB07 replays", "packaged engine" if engine else "host bridge")
 
 
+def font_cases(lib, host, engine):
+    required = set(range(32, 127)) | {ord(c) for c in host + (engine or "") if ord(c) >= 128}
+    pages = []
+
+    def page(text):
+        assert "\ufffd" not in text and "? +" not in text
+        assert not re.search(r"[\u4e00-\u9fff]\?|\?[\u4e00-\u9fff]", text)
+        pages.append({ord(c) for c in text if c.isprintable()})
+
+    def atlas(name, size, ranges):
+        assert name == Path(player_font.FONT).name and size == 24
+        values = [ranges[i] for i in range(1, len(ranges)+1)]
+        assert values[-1] == 0 and len(values) % 2 == 1
+        declared = set()
+        for i in range(0, len(values)-1, 2):
+            lo, hi = values[i:i+2]
+            assert 0 < lo <= hi < 0xffff and (i == 0 or values[i-1] < lo)
+            declared.update(range(lo, hi+1))
+        missing = (required.union(*pages)) - declared
+        assert not missing, "".join(map(chr, sorted(missing)))
+
+    for first in (3, 9, 10):
+        case(lib, host, engine, first, "default_font", read("ui_font"), BOOT,
+             verify_atlas=atlas, verify_page=page)
+    assert len(pages) == 36
+    print("PASS", runtime(lib).lua_implementation, "36 zh/en menu views,", len(required), "atlas codepoints")
+
+
 def player_cases(lib, host, engine):
+    font_cases(lib, host, engine)
     total = 0
     for first in (3, 9, 10):
-        case(lib, host, engine, first, "settings", read("menu"), BOOT, expected_version=FORMAT)
+        case(lib, host, engine, first, "settings", read("menu"), BOOT, expected_version=FORMAT,
+             expected_build=player.PLAYER_BUILD)
         case(lib, host, engine, first, "preferences", read("preferences"), BOOT, """
             local prefsFile="wb14_native2_animation.json"
             local loads,writes=0,0
@@ -247,7 +277,7 @@ def driver_cases(lib, host, engine):
         before = 'enumVals["app.PlayerKey.PAD.ATTACK_SP_B"]=4' if mode == "layout" else ""
         case(lib, host, engine, 3 if mode == "long_sword" else 10, mode, read("driver_input"), BOOT, before)
         total += 1
-    for mode in ("retail", "drawn", "rebound", "deferred", "interrupted"):
+    for mode in ("cadence", "retail", "drawn", "rebound", "deferred", "interrupted"):
         case(lib, host, engine, 10, mode, read("wp10_driver_lock"), BOOT)
         total += 1
     if engine:
@@ -302,6 +332,10 @@ def handoff_cases(lib, host, engine):
             WB14_HOST.driver_input={shield=function()end}
             ok,err=pcall(sidecar)
             assert(not ok and tostring(err):find("WB14 L0 player mismatch",1,true))
+            WB14_HOST.arm_events={bind_cb=function()end}
+            WB14_HOST.PLAYER_BUILD="previous-build"
+            ok,err=pcall(sidecar)
+            assert(not ok and tostring(err):find("WB14 L0 player mismatch",1,true))
         """)
         print("PASS", rt.lua_implementation, "packaged engine rejects pre-handoff host")
     modes = ("foreign_claim legacy_claim foreign_mid_release transient_claim repeat_claim read_dies "
@@ -324,6 +358,37 @@ def handoff_cases(lib, host, engine):
     print("PASS", runtime(lib).lua_implementation, len(modes), "handoff cases", "packaged engine" if engine else "host bridge")
 
 
+def verify_update(donor, output, manifest):
+    """Replay the complete before/update/restore transaction in memory."""
+    from fontTools.ttLib import TTFont
+    update, = [name for name in manifest["packages"] if name.endswith("-HUD02-update.zip")]
+    targets = {player.MAIN, player.ENGINE, player_font.FONT}
+    assert set(manifest["before"]) == set(manifest["after"]) == targets
+    with zipfile.ZipFile(donor) as base, zipfile.ZipFile(output/update) as patch:
+        previous = {name: base.read(name) for name in targets}
+        current = previous.copy()
+        assert cb.hashes(current) == manifest["before"]
+        assert sorted(patch.namelist()) == sorted(targets)
+        current.update({name: patch.read(name) for name in targets})
+        assert cb.hashes(current) == manifest["after"]
+        assert all(manifest["after"][k] == manifest["files"][k] for k in targets)
+        assert all(previous[k] != current[k] for k in targets)
+        assert cb.sha(base.read("reframework/fonts/WB14UI-OFL.txt")) == manifest["files"]["reframework/fonts/WB14UI-OFL.txt"]
+        with TTFont(io.BytesIO(previous[player_font.FONT])) as old, TTFont(io.BytesIO(current[player_font.FONT])) as font:
+            cmap = font.getBestCmap()
+            required = set(range(32, 127)) | set(old.getBestCmap())
+            for key in (player.MAIN, player.ENGINE):
+                required.update(ord(c) for c in current[key].decode() if ord(c) >= 128)
+            assert required.issubset(cmap) and "fvar" not in font
+            for cp in required - {32}:
+                name = cmap[cp]
+                assert name != ".notdef" and font["glyf"][name].numberOfContours != 0, hex(cp)
+            print("PASS static UI font", len(cmap), "codepoints, complete glyph outlines and OFL")
+        current.update(previous)
+        assert cb.hashes(current) == manifest["before"]
+    print("PASS HUD02 in-memory update and restore, exact script pair and font")
+
+
 def integration(path, original):
     with tempfile.TemporaryDirectory() as folder:
         output = player.make(path, original, Path(folder))
@@ -344,6 +409,7 @@ def integration(path, original):
                 assert {n for n in names if n.endswith(".lua")} == {cb.MAIN, cb.CB}
                 assert all(cb.sha(archive.read(n)) == h for n, h in manifest["after"].items())
                 engine = archive.read(cb.CB).decode()
+        verify_update(path, output, manifest)
         print("PASS reproducible player and HUD02 update", manifest["packages"])
         loader_cases(lua54, player.host().decode(), engine)
         replay(lua54, player.host().decode(), engine)
@@ -374,7 +440,7 @@ def invalid_inputs():
 
 def mismatched_engines(lib):
     for owner in ("missing", "stale", "foreign", "incomplete", "before_handoff", "before_receipts",
-                  "before_input", "before_effects"):
+                  "before_input", "before_effects", "before_hotfix"):
         injected = """
             local ownedEngine={cfg={},boost={},alive=true,shutdown=function()shutdowns=shutdowns+1 end}
             shutdowns=0
@@ -383,6 +449,7 @@ def mismatched_engines(lib):
                 if player_case=="missing" then error("missing sidecar") end
                 ownedEngine.wb14=ownedEngine.wb14 or _G.WB14_HOST
                 if player_case~="before_effects" then ownedEngine.wb14_effect_bridge=ownedEngine.wb14.arm_events end
+                if player_case~="before_hotfix" then ownedEngine.player_build=ownedEngine.wb14.PLAYER_BUILD end
                 if player_case=="incomplete" then
                     ownedEngine.player_version=ownedEngine.wb14.VERSION
                     ownedEngine.driver115={key_confirm=function()return true end}
@@ -391,10 +458,10 @@ def mismatched_engines(lib):
                     local function no() return false end
                     ownedEngine.driver115={key_confirm=no,begin_draw=no,step_draw=no,cancel_draw=no,can_settle=no}
                     if player_case~="before_handoff" then ownedEngine.driver115.controller_changed=no end
-                    if player_case=="before_input" or player_case=="before_effects" then
+                    if player_case=="before_input" or player_case=="before_effects" or player_case=="before_hotfix" then
                         local d=ownedEngine.driver115
                         d.offer=no;d.cancel_receipt=no;d.owns_receipt=no
-                        if player_case=="before_effects" then d.can_queue=no;d.blocks_fallback=no end
+                        if player_case~="before_input" then d.can_queue=no;d.blocks_fallback=no end
                     end
                 end
                 return ownedEngine
@@ -406,6 +473,7 @@ def mismatched_engines(lib):
             assert(mod.weapon_host.stats.load_errors==1 and not mod.weapons[9].engine)
             local discarded=player_case=="stale" or player_case=="incomplete" or player_case=="before_handoff"
                 or player_case=="before_receipts" or player_case=="before_input" or player_case=="before_effects"
+                or player_case=="before_hotfix"
             assert(shutdowns==(discarded and 1 or 0))
             assert(ownedEngine.alive==not discarded and _G.WB14_HOST==nil)
             wpType=3;tick(3,.016)
@@ -422,7 +490,8 @@ def release_check(path, manifest, template):
     assert expected == BASELINE and len(files)==242 and set(scripts)=={cb.MAIN, cb.CB}
     assert not any("wp03" in n or "ls_boost" in n or "/ls_" in n for n in files)
     if manifest:
-        assert cb.hashes(scripts) == manifest["after"]
+        assert cb.hashes(scripts) == {n: manifest["after"][n] for n in scripts}
+        files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
         assert all(cb.sha(data)==manifest["files"][name] for name,data in files.items())
     else:
         engine = scripts[cb.CB].decode()

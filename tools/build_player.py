@@ -14,9 +14,9 @@ if not __debug__:
 
 from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
-from tools import player_registry
+from tools import player_font, player_registry
 
-PLAYER_BUILD = VERSION
+PLAYER_BUILD = VERSION + "-hotfix.1" if VERSION == "2.0.0-rc.5" else VERSION
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -249,9 +249,13 @@ def host():
                  '                    and cr.handlers[2].label=="dodge_delay" and not mod.driver_input.interested(cmd)'),
             ])
         if name == "core/weapon_host":
-            body = cb.edit(body, [('pcall(require,p.engine_module)', 'pcall(load_player_engine,p.engine_module)')])
+            body = cb.edit(body, [
+                ('pcall(require,p.engine_module)', 'pcall(load_player_engine,p.engine_module)'),
+                ('d.version or "?"', 'd.version or "-"'),
+            ])
             receipt = 'type(e.driver115.owns_receipt)~="function"'
             body = cb.edit(body, [(receipt, receipt + '\n                    or e.wb14_effect_bridge~=mod.arm_events'
+                                  '\n                    or e.player_build~=mod.PLAYER_BUILD'
                                   '\n                    or type(e.driver115.can_queue)~="function"'
                                   ' or type(e.driver115.blocks_fallback)~="function"')])
         if name == "ui/menu":
@@ -291,6 +295,17 @@ def host():
         chunks.append(body)
     chunks.extend(("end", source("core/bootstrap"), "initialize_bootstrap(mod,initialize_runtime)", "return mod", ""))
     text = "\n".join(chunks)
+    # Scan the final host, including labels outside translation tables and
+    # any optional adapters. The engine registers before the first menu draw.
+    ascii_range = "        for cp=0x20,0x7E do cps[cp]=true end\n"
+    load = "        local ok,f=pcall(imgui.load_font,ui.font_name,24,ranges)"
+    text = cb.edit(text, [
+        (ascii_range, ascii_range
+         + f'        collect_utf8_codepoints("{player_font.glyphs(text)}",cps)\n'
+         + '        local cb=mod.weapons[9] and mod.weapons[9].engine\n'
+         + '        if cb then collect_utf8_codepoints(cb.font_glyphs,cps) end\n'),
+        (load, "        ui.font_ranges=ranges\n" + load),
+    ])
     assert text.count(source(NATIVE)) == 1
     assert text.count('call("instantiate(via.vec3)"') == 1
     for forbidden in ("wp03_engine", "wp03_long_sword", "ls_boost/", "wb14_gauntlet.pfb", "WB14_HUD/",
@@ -447,9 +462,28 @@ def charge_blade(data):
          'and mod.wb14.input_weapon_is_current and mod.wb14.driver_input and mod.wb14.driver_input.shield '
          'and mod.wb14.arm_events and mod.wb14.arm_events.bind_cb and mod.wb14.weapon_sdk '
          'and mod.wb14.weapon_sdk.version==mod.wb14.VERSION and mod.wb14.VERSION=="'
-         + VERSION + '","WB14 L0 player mismatch")\n'
+         + VERSION + '" and mod.wb14.PLAYER_BUILD==' + json.dumps(PLAYER_BUILD)
+         + ',"WB14 L0 player mismatch")\n'
+         "mod.player_build=mod.wb14.PLAYER_BUILD\n"
          "mod.wb14_effect_bridge=mod.wb14.arm_events\n"
          "mod.player_version=mod.wb14.VERSION\nlocal wb14_entry_proof={}\n"),
+        ('local UI_FONT = "ChargeBladeUI-v203.ttf"', f'local UI_FONT = "{Path(player_font.FONT).name}"'),
+        # The engine's unresolved pad map uses literal question marks. Keep
+        # real labels, cached bindings and combat HUD keycaps unchanged.
+        (section("                imgui.text(string.format(t.pad_boost_hint,",
+                 '                for _,key in ipairs({"followup_hold"'),
+         '                local function mapping(kind)\n'
+         '                    local hint=mod.hud.pad_hint(kind,mod.hud.pad_style())\n'
+         '                    if hint=="" or hint:find("?",1,true) then\n'
+         '                        return t==mod.UI.zh and "键位不可用" or "Mapping unavailable"\n'
+         '                    end\n'
+         '                    return hint\n'
+         '                end\n'
+         '                imgui.text(string.format(t.pad_boost_hint,mapping("neutral")))\n'
+         '                imgui.text(string.format(t.pad_driver_hint,mapping("driver")))\n'),
+        (section("        local cps,ranges={},{}", "    end\n    local function save_config()"),
+         "        mod.font=mod.wb14.ui.load_font()\n"
+         "        boost.font_ranges=mod.wb14.ui.font_ranges\n"),
         ('and host.active_plugin.engine==mod and same(h,mod.cache.hunter)',
          'and host.active_plugin.engine==mod and same(h,mod.cache.hunter) and host.input_weapon_is_current(h)'),
         ('    function driver.key_owner(s)\n        if not s.g_restart then return true end',
@@ -502,6 +536,8 @@ def charge_blade(data):
     assert new.count("sdk.hook(") + 1 == old.count("sdk.hook(")
     assert source("player/hunter_effect").count("sdk.hook(") == 1
     assert "WB14_HUD/" not in new
+    anchor = "mod.player_build=mod.wb14.PLAYER_BUILD\n"
+    new = cb.edit(new, [(anchor, anchor + f'mod.font_glyphs="{player_font.glyphs(new)}"\n')])
     return new.replace("\n", "\r\n").encode("utf8")
 
 
@@ -588,6 +624,7 @@ def assemble(donor, original=None, template=None):
         files[RESOURCES[1]] = catalog(template)
     assert len(files) == 243 and set(RESOURCES).issubset(files)
     assert cb.sha(files[RESOURCES[1]]) == CATALOG
+    files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
     files.update(scripts)
     files.update(player_registry.extra_assets(ROOT, files))
     assert not any(p.lower().endswith((".dll", ".pak", ".json", ".toml", ".exe")) for p in files)
@@ -612,14 +649,17 @@ def archive(files):
 def make(path, original=None, out=OUT, template=None):
     files, scripts = assemble(path, original, template)
     packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files)}
-    # The two-script HUD02 patch is complete only without added resources.
+    # The HUD02 patch replaces the pair and its font, never any 1.15 file.
+    patch = {**scripts, player_font.FONT: files[player_font.FONT]}
+    before = {**cb.BEFORE, player_font.FONT: player_font.BASE_SHA}
+    assert set(before) == set(patch)
     if not any(b.get("assets") for b in player_registry.BINDINGS.values()):
-        packages[f"WB14-L0-{PLAYER_BUILD}-HUD02-update.zip"] = archive(scripts)
+        packages[f"WB14-L0-{PLAYER_BUILD}-HUD02-update.zip"] = archive(patch)
     hashes = cb.hashes(packages)
     folder = out / next(iter(hashes.values()))[:12]
     folder.mkdir(exist_ok=True, parents=True)
     manifest = dict(version=VERSION, player_build=PLAYER_BUILD, compatible_donors=[cb.HUD_SHA, PUBLIC], required_ascendance=ORIGINAL,
-                    packages=hashes, before=cb.BEFORE, after=cb.hashes(scripts), files=cb.hashes(files))
+                    packages=hashes, before=before, after=cb.hashes(patch), files=cb.hashes(files))
     packages[MANIFEST] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     for name, blob in packages.items():
         target = folder / name

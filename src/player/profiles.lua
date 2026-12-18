@@ -5,6 +5,7 @@ do
         -- PLAYER_PROFILES
     }
     mod.bracer_profiles=profiles
+    mod.stats.player_build=mod.PLAYER_BUILD
     mod.bracer_native=profiles.wp10.dev -- cold start, rebound on ledger entry
     mod.native2={}
     mod.stats.native2={}

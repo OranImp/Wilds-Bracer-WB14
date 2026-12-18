@@ -1,5 +1,5 @@
 local current=mod.cache.wp_type
-assert(mod.SDK_VERSION==mod.VERSION and mod.VERSION==expected_version and mod.PLAYER_BUILD==expected_version)
+assert(mod.SDK_VERSION==mod.VERSION and mod.VERSION==expected_version and mod.PLAYER_BUILD==expected_build and mod.stats.player_build==expected_build)
 assert(not mod.observe_only and not mod.native2.register_observer)
 local seen,missing={},{}
 local function inspect(label)

@@ -119,7 +119,7 @@ end
         if hud:
             out = player.make(hud, asc, root/"dist")
             manifest = json.loads((out/player.MANIFEST).read_bytes())
-            assert list(manifest["packages"]) == ["WB14-L0-"+player.VERSION+".zip"]
+            assert list(manifest["packages"]) == ["WB14-L0-"+player.PLAYER_BUILD+".zip"]
             with ZipFile(out/next(iter(manifest["packages"]))) as z:
                 assert z.read(player.MAIN).decode() == host
                 assert all(z.read(n) == data for n,data in assets.items())
