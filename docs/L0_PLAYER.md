@@ -54,7 +54,7 @@ rc.3 新增[玩家 SDK](PLAYER_SDK.md)回执接口。始终对照同一份清单
 | [太刀适配](../tools/wp03_ascendance_115.lua) | 固定摘要，只读采样原版 1.15 状态。太刀不加载旧太刀引擎。 |
 | [盾斧构建](../tools/build_player.py)、[收刀 Z](../src/player/wp09_draw.lua) 与 [前臂效果](../src/boost/wp09_fx115.lua) | 沿用 [CB07](CB07.md) 的武器引擎和原结算点。收刀 Z 单独记录拔刀过程，跨帧只保留标量，两次请求前都重新核对猎人、动作和编号。只对已确认的发动回执尝试 001 与 020，检查原生效果归属、资源与挂点。拒绝时不重试猜测路径。 |
 | [操虫棍](../src/weapons/wp10_insect_glaive.lua) 与 [收刀输入](../src/player/wp10_draw.lua) | 在原有武器逻辑内处理拔刀、动作回执、派生和中断。中立 G 和 Z 等待实际姿势后再结算。 |
-| [虫棍音画](../src/player/wp10_cues.lua) 与 [特效回调](../src/player/hunter_effect.lua) | 仅接收成功结算的增幅序号。虫棍和盾斧共用一次回调注册，分别验证当前猎人、武器、效果资源与私有容器。 |
+| [虫棍音画](../src/player/bracer_cues.lua) 与 [特效回调](../src/player/hunter_effect.lua) | 仅接收成功结算的增幅序号。虫棍和盾斧共用一次回调注册，分别验证当前猎人、武器、效果资源与私有容器。 |
 | [共用护腕](../src/native2/bracer_model.lua) 与 [动画](../src/player/animation.lua) | 只使用当前投射器已有的护腕。重新解析拥有者、模型、动作库和层数，校验通过后才允许写入。不会实例化护腕预制体、重挂骨骼或替换猎人动作层来显示模型。 |
 | [主界面](../src/player/hud.lua) 与 [计量](../src/ui/catalog115.lua) | 只实例化指定的私有 GUI025000，检查归属和九个控件。用格数和剩余时间比例显示两种数值。加载失败时记录原因，不回退到旧主条。 |
 

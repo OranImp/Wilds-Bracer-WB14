@@ -285,7 +285,8 @@ return function(mod)
             imgui.text(string.format("%s: %d | v%s",t.status_errors,mod.stats.errors or 0,tostring(mod.VERSION)))
             if mod.bracer_profiles then
                 local arm,fx=mod.stats.bracer_model,mod.stats.bracer_fx
-                if mod.cache.wp_type==10 and mod.stats.glaive_fx then fx=mod.stats.glaive_fx end
+                local cues=p and mod.stats.cues and mod.stats.cues[p.id]
+                if cues then fx=cues.visual end
                 imgui.text(string.format("Bracer %s | FX %s | %d plays / %d stops / %d rejected",
                     arm.state,fx.state,fx.plays,fx.stops,fx.rejects))
             end

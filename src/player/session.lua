@@ -115,7 +115,6 @@ do
         stats.generation=stats.generation+1
         cleanup("receipt.invalidate",mod.weapon_sdk.invalidate)
         cleanup("command.invalidate",mod.command_result.invalidate)
-        cleanup("driver.clear",mod.driver_input.clear)
         cleanup("damage.release",mod.damage.release)
         cleanup("input.clear",mod.input.clear)
         mod.input.last_action_addr=nil;mod.input.last_action_short=nil
@@ -130,8 +129,8 @@ do
         invalidate_commands(prev)
         -- Retire commands before a hosted stop can call back into the game.
         if keep~=nil then cleanup("boost.leave",mod.boost.leave,prev,keep) end
-        cleanup("fx.stop",mod.bracer_fx.stop)
-        cleanup("glaive.stop",mod.glaive_cues.release)
+        cleanup("fx.stop",mod.bracer_fx.release)
+        cleanup("cues.stop",mod.bracer_cues.release,prev)
         cleanup("arm.release",mod.release_bracer)
         if prev then
             if prev.on_teardown then cleanup("leave."..prev.id,prev.on_teardown,mod,reason) end

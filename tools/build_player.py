@@ -36,7 +36,7 @@ MODULES = (
     "core/motion_player", "boost/state", "combat/damage", "combat/offset",
     "ui/locales", "ui/catalog115", "player/surface", "player/hud", "ui/menu",
     "native2/gauntlet_animation", "native2/bracer_model", "player/animation",
-    "boost/wp09_fx115", "player/hunter_effect", "player/wp10_cues",
+    "boost/wp09_fx115", "player/hunter_effect", "player/bracer_cues",
     "player/weapon_sdk", NATIVE,
 )
 # The private catalog references GUI025000 in the original 1.15 PAK.
@@ -141,20 +141,22 @@ def player_effects(body):
     allowed = "    local function allowed(cb)\n"
     mount = body[body.index("        -- Existing or ambiguous model"):body.index("        local tr=checked_object(body)")]
     body = cb.edit(body, [
-        ("    mod.bracer_fx=fx\n", "    local weapon=glaive and 10 or 9\n"),
+        ("    mod.bracer_fx=fx\n", "    local shared=weapon~=9\n"),
         ("    mod.stats.bracer_fx=st\n", "    st.weapon=weapon\n"),
-        (allowed, allowed + "        if glaive then return cb==mod and mod.glaive_cues.allowed() end\n"),
+        ("    function fx.stop()", "    function fx.release()\n"
+         "        fx.stop();resources={};last=nil\n    end\n    function fx.stop()"),
+        (allowed, allowed + "        if shared then return cb==mod and mod.bracer_cues.allowed(weapon) end\n"),
         ('        local key=table.concat({h,body,hand,r.serial},"/")',
          '        local key=table.concat({h,body,hand,r.serial},"/")\n'
-         '        if glaive then key=key.."/"..mod.stats.player.generation end'),
-        ("and not cb.flame.disabled", "and (glaive or not cb.flame.disabled)"),
+         '        if shared then key=key.."/"..mod.stats.player.generation end'),
+        ("and not cb.flame.disabled", "and (shared or not cb.flame.disabled)"),
         ('call("get_WeaponType")~=9', 'call("get_WeaponType")~=weapon'),
         (mount, '''        local attachment="forearm"
         local model=checked_object(a):get_field("_GauntletObject")
         if model then
-            if not glaive then st.mount="model";return nil,"existing_model" end
+            if not shared then st.mount="model";return nil,"existing_model" end
             -- Only the model adapter can authenticate an existing mount.
-            attachment=mod.bracer_model.forearm_key(model)
+            attachment=mod.bracer_model.forearm_key(model,weapon)
             if not attachment then return nil,"model_pending" end
         elseif checked_object(a):get_field("_GauntletSlinger") then
             st.mount="slinger";return nil,"existing_mount"
@@ -169,9 +171,9 @@ def player_effects(body):
     assert body.startswith("-- Shield-only") and body.rstrip().endswith("\nend")
     inner = body[body.index("\ndo\n")+4:].rstrip()[:-4]
     return ("-- Checked forearm effects, with independent ownership per weapon.\n"
-            "do\nlocal function forearm(glaive)\n" + inner + "\n    return fx,st\nend\n"
-            "mod.bracer_fx,mod.stats.bracer_fx=forearm(false)\n"
-            "mod.glaive_fx,mod.stats.glaive_fx=forearm(true)\nend\n")
+            "do\nlocal function forearm(weapon)\n" + inner + "\n    return fx,st\nend\n"
+            "mod.bracer_fx,mod.stats.bracer_fx=forearm(9)\n"
+            "mod.new_forearm=forearm\nend\n")
 
 
 def player_audio(body):
@@ -187,7 +189,7 @@ def player_audio(body):
     body = body[:start] + source("player/audio_dispatch") + "\n" + body[end:]
     return cb.edit(body, [
         ("and mod.active_plugin.external_gauntlet~=true",
-         "and (mod.active_plugin.external_gauntlet~=true or mod.glaive_cues.audio_owner())"),
+         "and (mod.active_plugin.external_gauntlet~=true or mod.bracer_cues.audio_owner())"),
         ('return info:call("MemberwiseClone()"):add_ref() end',
          'if not live(info) then return end\n'
          '                                local copy=info:call("MemberwiseClone()")\n'

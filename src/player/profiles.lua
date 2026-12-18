@@ -22,8 +22,8 @@ do
             -- The model adapter uses this marker to retire the old renderer.
             -- Arm audio and forearm effects have their own ownership checks.
             if profile.dev then p.external_gauntlet=true end
-            if profile==profiles.wp10 then
-                mod.glaive_cues.attach(p)
+            if profile.audio=="shared" or profile.effect=="shared" then
+                mod.bracer_cues.attach(p,profile)
             end
         end
         p.bracer=profile

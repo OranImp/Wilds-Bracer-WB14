@@ -40,6 +40,8 @@ def synthetic(root):
     entry.write_text("""
 do
     local p={id="wp00",wp_type=0,name="fixture"}
+    function p.on_boost_start() p.starts=(p.starts or 0)+1 end
+    function p.on_boost_end() p.finishes=(p.finishes or 0)+1 end
     function p.owns_receipt(token) return p.token==token end
     function p.on_teardown() p.token=nil end
     p.on_controller_change=p.on_teardown
@@ -64,6 +66,13 @@ end
         assert host.count(entry.read_text("utf8")) == 1
         for lib in (lua51, lua54):
             exercise(lib, host, root)
+            setup, sep, _ = h.cue_fixture().partition("local request,requested=")
+            assert sep
+            setup = setup.replace("mod.weapons[10],b.state", "mod.weapons[0],b.state")
+            setup = setup.replace("mod.stats.glaive_cues,mod.stats.glaive_fx",
+                                  "mod.stats.cues.wp00.audio,mod.stats.cues.wp00.visual")
+            h.case(lib, host, None, 10, "sample_fx", "switch(0)\n"+setup+h.read("sample_cues"),
+                   h.BOOT.replace("wpType==10 or wpType==9", "wpType==10 or wpType==9 or wpType==0"))
     print("PASS isolated compiled binding, 8 invalid declarations rejected")
 
 
