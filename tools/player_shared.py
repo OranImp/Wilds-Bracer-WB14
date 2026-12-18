@@ -7,6 +7,14 @@ import re
 import struct
 
 STM = "natives/stm/"
+# The provider descriptor is the exact WB14 prefab exercised on HUD02.
+# The private catalog must not overwrite or share the same resource identity.
+PROVIDER_URI = "l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb"
+PRIVATE_URI = "w14/hud_only/wb_boost/hud/wb14_hud_gui025000.pfb"
+PRIVATE_CATALOG = "w14/catalog/hud.user"
+PREFAB_FILE = STM + PRIVATE_URI + ".18"
+CATALOG_FILE = STM + PRIVATE_CATALOG + ".3"
+PROVIDER_SHA = "266e51820cbdaff295fbf4fac654cbb86dfccaa41b44820bd6eae5e9584e9cc4"
 GUI = "GUI/ui020000/ui025000/ui025000.gui"
 MATERIAL = "GUI/ui_material/ui020000/mat025000_0.mdf2"
 UVS = "GUI/ui_texture/tex020000/uvs025000.uvs"
@@ -76,6 +84,17 @@ def validate_gui(gui, lua):
         assert (state + "\0").encode("utf-16le") in gui
 
 
+def private_catalog(blob):
+    old, new = (path.encode("utf-16le") for path in (PROVIDER_URI, PRIVATE_URI))
+    if len(new) != len(old) or blob.count(old) != 2 or new in blob:
+        raise ValueError("Unexpected WB14 HUD catalog")
+    return blob.replace(old, new)
+
+
+def resource_names():
+    return {target(k) for k in INPUTS} | {PREFAB_FILE, CATALOG_FILE}
+
+
 def collect(donor, prefab, lua):
     """Load exactly nine WB14 assets. Leave both original namespaces alone."""
     files = {}
@@ -83,11 +102,11 @@ def collect(donor, prefab, lua):
         data = donor.read(STM + path.lower() + suffix)
         files[target(path)] = redirect(data, LINKS.get(path, ()))
     assert len(files) == 9
-    result = redirect(prefab, (GUI,), copies=2)
+    files[PREFAB_FILE] = redirect(prefab, (GUI,), copies=2)
     gui = files[target(GUI)]
     validate_gui(gui, lua)
     lower = gui.decode("utf-16le", "ignore").lower()
     for path in COMMON:
         assert path.lower() in lower
     assert not re.search(r"gui/[a-z_0-9/]*025000", lower)
-    return result, files
+    return files

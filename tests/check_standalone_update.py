@@ -1,4 +1,4 @@
-"""Rehearse the 13-file HUD02 transition only inside disposable directories.
+"""Rehearse the 14-file HUD02 transition only inside disposable directories.
 
 This test has no game-path option. It opens two authenticated local archives,
 materializes just the affected WB14 resources and checks every move boundary.
@@ -26,13 +26,13 @@ def layout(hud, folder):
     assert name == f"WB14-L0-{p.STANDALONE_BUILD}.zip"
     assert sha(hud.read_bytes()) == p.cb.HUD_SHA
     assert sha((folder / name).read_bytes()) == manifest["packages"][name]
-    targets = {p.MAIN, p.ENGINE, p.player_font.FONT, p.RESOURCES[0]}
-    added = {shared.target(k) for k in shared.INPUTS}
+    targets = {p.MAIN, p.ENGINE, p.player_font.FONT}
+    added = shared.resource_names()
     with zipfile.ZipFile(hud) as old, zipfile.ZipFile(folder / name) as new:
         names = {n.casefold(): n for n in old.namelist() if not n.endswith("/")}
         entries = {n: sha(new.read(n)) for n in new.namelist()}
         assert entries == manifest["files"]
-        assert len(entries) == 255 and len({n.casefold() for n in entries}) == 255
+        assert len(entries) == 257 and len({n.casefold() for n in entries}) == 257
         same, changes, additions = set(), set(), set()
         for path, digest in entries.items():
             if path == "modinfo.ini":
@@ -44,10 +44,11 @@ def layout(hud, folder):
             else:
                 assert path == other
                 (same if sha(old.read(other)) == digest else changes).add(path)
-        assert changes == targets and additions == added and len(same) == 241
+        assert changes == targets and additions == added and len(same) == 242
+        assert {p.RESOURCES[0], p.RESOURCES[1]} <= same
         before = {n: old.read(n) for n in sorted(targets)}
         after = {n: new.read(n) for n in sorted(targets | added)}
-    print("PASS 241 unchanged, 4 WB14 replacements, 9 private additions, no manager metadata in transition")
+    print("PASS 242 unchanged including HUD02, 3 WB14 replacements, 11 private additions, no manager metadata in transition")
     return before, after
 
 
@@ -115,7 +116,7 @@ def exercise(before, after):
                 trial(root / str(label) / str(i), old, new, cut=i)
             for i, path in enumerate(sorted(old.keys() | new.keys())):
                 trial(root / str(label) / f"conflict-{i}", old, new, conflict=path)
-    print("PASS two full transitions, 34 interrupted move sequences rolled back and 26 foreign files refused")
+    print("PASS two full transitions, 34 interrupted move sequences rolled back and 28 foreign files refused")
 
 
 if __name__ == "__main__":

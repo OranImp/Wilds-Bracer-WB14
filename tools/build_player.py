@@ -17,7 +17,7 @@ from tools import build_cb07 as cb
 from tools import player_font, player_registry, player_shared
 
 PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
-STANDALONE_BUILD = "2.0.0-rc.6" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
+STANDALONE_BUILD = "2.0.0-rc.6-hotfix.1" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,8 +40,8 @@ MODULES = (
     "boost/wp09_fx115", "player/hunter_effect", "player/bracer_cues",
     "player/weapon_sdk", NATIVE,
 )
-# Both builds share a typed WB14 catalog. The companion uses the 1.15 GUI.
-# Standalone redirects the pure GUI prefab to its private WB14 resources.
+# Preserve the exact HUD02 catalog and prefab in both builds. Only the
+# independent build adds a second, private catalog for a missing provider.
 RESOURCES = (
     "natives/stm/l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb.18",
     "natives/stm/wb_boost/catalog/hud.user.3",
@@ -230,6 +230,19 @@ def standalone_module(name, body):
     """Keep the companion, CB07 and the pinned read-only adapter unchanged."""
     if name == "player/profiles":
         return body + "\n" + source("player/standalone")
+    if name == "player/hud":
+        # Preserve the companion build, its tests and the single HUD owner.
+        route = source("player/standalone_hud")
+        for path in (player_shared.PROVIDER_URI, player_shared.PRIVATE_URI, player_shared.PRIVATE_CATALOG):
+            assert route.count('"' + path + '"') == 1
+        return cb.edit(body, [
+            ('    local uri="' + player_shared.PROVIDER_URI + '"', '    local uri'),
+            ('"wb_boost/catalog/hud.user"', 'catalog_path'),
+            ('    local function prepare(now)', route + '\n    local function prepare(now)'),
+            ('        if not prepare(now) then',
+             '        if not select_catalog() then return end\n        if not prepare(now) then'),
+            ('local inst=obj:call("instantiate(via.vec3)",pos)', 'local inst=instantiate_hud(obj,pos)'),
+        ])
     if name == "boost/state":
         start = body.index("    function b.record_wound_break()")
         old_wound = body[start:body.index("    function b.grant_counter(", start)]
@@ -701,7 +714,8 @@ def inputs(donor, original=None, standalone=False):
             files[RESOURCES[0]] = z.read(RESOURCES[0].replace("l0_bracer115/", ""))
             assert len(files) == 242 and RESOURCES[1] not in files
             if standalone:
-                files[RESOURCES[0]], additions = player_shared.collect(z, files[RESOURCES[0]], source("player/hud"))
+                assert cb.sha(files[RESOURCES[0]]) == player_shared.PROVIDER_SHA
+                additions = player_shared.collect(z, files[RESOURCES[0]], source("player/hud"))
                 assert not files.keys() & additions.keys()
                 files.update(additions)
     assert not locked or not (set(files) | {MAIN, ENGINE, RESOURCES[1]}).intersection(locked)
@@ -722,8 +736,12 @@ def assemble(donor, original=None, template=None, standalone=False):
         raise ValueError("The public build requires --hud-template wp00_eua.user.3")
     if template:
         files[RESOURCES[1]] = catalog(template, standalone)
-    assert len(files) == 243 + (len(player_shared.INPUTS) if standalone else 0) and set(RESOURCES).issubset(files)
-    assert cb.sha(files[RESOURCES[1]]) == CATALOG
+    assert set(RESOURCES).issubset(files) and cb.sha(files[RESOURCES[1]]) == CATALOG
+    if standalone:
+        assert player_shared.CATALOG_FILE not in files
+        files[player_shared.CATALOG_FILE] = player_shared.private_catalog(files[RESOURCES[1]])
+        assert player_shared.resource_names() <= files.keys()
+    assert len(files) == 243 + (len(player_shared.resource_names()) if standalone else 0)
     files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
     files.update(scripts)
     files.update(player_registry.extra_assets(ROOT, files))
@@ -758,7 +776,7 @@ def make(path, original=None, out=OUT, template=None, standalone=False):
         manifest = dict(version=VERSION, player_build=STANDALONE_BUILD, standalone=True,
                         compatible_donors=[PUBLIC], optional_ascendance=ORIGINAL,
                         packages=cb.hashes(packages), files=cb.hashes(files),
-                        shared_resources=sorted(player_shared.target(s) for s in player_shared.INPUTS))
+                        shared_resources=sorted(player_shared.resource_names()))
         return write_packages(packages, manifest, out)
     packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files)}
     # The HUD02 patch replaces the pair and its font, never any 1.15 file.

@@ -72,7 +72,10 @@ end
 local ref={add_ref=function(s)return s end}
 function ref:call(k,v)
     if k=="get_Data" or k=="get_EpvRef" then return self end
-    if k=="get_Path" then return "l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb" end
+    if k=="get_Path" then
+        if provider_mode=="absent" then return "w14/hud_only/wb_boost/hud/wb14_hud_gui025000.pfb" end
+        return "l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb"
+    end
     if k=="get_Ready" then return ready end
     if k=="set_Standby" then assert(v);standby=standby+1;return end
     if k=="instantiate(via.vec3)" then
@@ -86,7 +89,8 @@ end
 local original=sdk.create_userdata
 sdk.create_userdata=function(t,path)
     if t~="app.user_data.WeaponEquipUseAssets" then return original(t,path) end
-    assert((wpType==10 or wpType==9) and mod.active_plugin==mod.weapons[wpType] and path=="wb_boost/catalog/hud.user")
+    local expected=provider_mode=="absent" and "w14/catalog/hud.user" or "wb_boost/catalog/hud.user"
+    assert((wpType==10 or wpType==9) and mod.active_plugin==mod.weapons[wpType] and path==expected,path)
     return ref
 end
 local function switch(id)

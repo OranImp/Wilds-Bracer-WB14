@@ -95,8 +95,18 @@ do
     local function category_of(target)
         local typ=sdk.typeof("app.EnemyCharacter")
         local enemy=typ and call(target,"getComponent(System.Type)",typ)
-        local ctx=field(call(enemy,"get_ContextHolder"),"_Em")
-        return call(ctx,"get_Category")
+        if not live(enemy) then return nil,"component" end
+        local holder=call(enemy,"get_ContextHolder")
+        if not live(holder) or mod.typename(holder)~="app.cEnemyContextHolder" then return nil,"holder" end
+        local ctx=field(holder,"_Em")
+        if not live(ctx) or mod.typename(ctx)~="app.cEnemyContext" then return nil,"context" end
+        -- app.cEmModuleBasic.Category is app.EnemyDef.CATEGORY. Damage
+        -- part indices and the two culling categories use different enums.
+        local basic=field(ctx,"Basic")
+        if not live(basic) or mod.typename(basic)~="app.cEmModuleBasic" then return nil,"basic" end
+        local category=field(basic,"Category")
+        if category==nil then return nil,"category" end
+        return category
     end
     local function contact(owner,h,hit,fallback)
         local now,p=current()
@@ -115,7 +125,7 @@ do
         local fixed=field(attack,"_FixAttack")
         if not mod.valid(raw) or raw<0 or (p.hosted and raw<=0) or not mod.valid(fixed) or fixed<0 or raw+fixed<=0
             or field(damage,"IsSensorCollision")==true then return false end
-        local ok,category=pcall(category_of,target)
+        local ok,category,reason=pcall(category_of,target)
         local n
         if not ok or category==nil then
             -- A confirmed enemy hit with an unavailable category retains the
@@ -130,7 +140,12 @@ do
             or current()~=owner or epoch~=mod.stats.player.generation or serial~=owner.state.serial then return false end
         owner.add(n,"hits")
         st.contacts=st.contacts+1
-        if not ok or category==nil then st.fallbacks=(st.fallbacks or 0)+1 end
+        if not ok or category==nil then
+            st.fallbacks=(st.fallbacks or 0)+1
+            st.last_fallback=ok and reason or "reflection"
+        else
+            st.last_category=category
+        end
         return true
     end
     function api.hit(...)
@@ -245,6 +260,10 @@ do
             or "L0  %s  |  Wound recovery  %s  |  Errors  %d",label,state,st.errors))
         imgui.text(string.format(zh and "L0 命中  %d  |  伤口  %d  |  累计补时  %d 秒"
             or "L0 hits  %d  |  Wounds  %d  |  Total time added  %d s",st.contacts,st.wounds,st.seconds))
+        if st.fallbacks then
+            imgui.text(string.format(zh and "使用原命中奖励  %d  |  %s" or "Fallback hit awards  %d  |  %s",
+                st.fallbacks,st.last_fallback))
+        end
     end
     function api.install()
         if st.wound_ready==nil then

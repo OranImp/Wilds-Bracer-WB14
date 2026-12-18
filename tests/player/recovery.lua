@@ -44,7 +44,9 @@ local part=object("app.cEmModuleScar.cScarParts",3010,{_State=2,_ScarIndex=7})
 local scar=object("app.cEmModuleScar",3011,{["getScarPartsFromScarIndex(System.Int32)"]=function(_,i)
     assert(i==7);return part
 end})
-local em=object("app.cEnemyContext",3012,{get_Scar=scar,get_Category=0})
+-- The retail schema stores the enum on the Basic module, not the damage part.
+local basic=object("app.cEmModuleBasic",3016,{Category=0})
+local em=object("app.cEnemyContext",3012,{get_Scar=scar,Basic=basic})
 local holder=object("app.cEnemyContextHolder",3013,{_Em=em})
 local manager=object(scarManager,3014,{get__Context=holder})
 local info=object("app.EnemyScar.CreateInfo",3015,{_Attacker={owner=hunterObj}})
@@ -152,24 +154,34 @@ elseif mode=="timeout" or mode=="ending" then
     near(s.reserve,cost+quarter);assert(s.remaining==0 and st.seconds==0)
 elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
     or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
-    or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack" then
+    or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack"
+    or mode=="missing_basic" or mode=="missing_holder" or mode=="reflect_error" or mode=="wrong_basic" then
     local category=mode=="small" and 1 or 0
     local attack=object("app.cAttackParamPl",3020,{_Attack=80,_FixAttack=20,_WeaponType=wpType,_IsSensor=mode=="sensor"})
     local damage=object("app.cDamageParamEm",3021,{IsHitWeakPoint_Parts=false,IsHitWeakPoint_Scar=mode=="weak"})
-    em.get_Category=category
+    basic.Category=category
+    damage._Category=category==1 and 0 or 1
     local enemy=object("app.EnemyCharacter",3022,{get_ContextHolder=holder})
     local target=object("via.GameObject",3023,{get_Tag="Enemy",["getComponent(System.Type)"]=enemy})
     local hit=object("app.HitInfo",3024,{["<AttackData>k__BackingField"]=attack,["<DamageData>k__BackingField"]=damage,
         ["<AttackOwner>k__BackingField"]=mode=="other_hit" and object("via.GameObject",3999) or goObj,["<DamageOwner>k__BackingField"]=target,
         ["<AttackIndex>k__BackingField"]=object("idx",3025,{_Index=2})})
-    if mode=="animal" then em.get_Category=2 end
+    if mode=="animal" then basic.Category=2 end
     if mode=="shell" then target.get_Tag="EnemyShell" end
     if mode=="bad_damage" then damage.dead=true end
     if mode=="stale_target" then target.dead=true end
     if mode=="bad_attack" then attack._Attack=0/0 end
     if mode=="sensor_contact" then damage.IsSensorCollision=true end
-    if mode=="no_category" then em.get_Category=nil end
-    if mode=="contact_swap" then em.get_Category=function()wpType=3;return 0 end end
+    local fallback_reason=({no_category="category",missing_holder="holder",missing_basic="basic",
+        wrong_basic="basic",reflect_error="reflection"})[mode]
+    if mode=="no_category" then basic.Category=nil end
+    if mode=="missing_holder" then enemy.get_ContextHolder=nil end
+    if mode=="missing_basic" then em.Basic=nil end
+    if mode=="wrong_basic" then em.Basic=object("other",3031,{Category=0}) end
+    if mode=="reflect_error" then enemy.get_ContextHolder=function()error("unavailable")end end
+    if mode=="contact_swap" then
+        function basic:get_field(k) assert(k=="Category");wpType=3;return 0 end
+    end
     local function strike()
         if useCB then
             o.unit={finite=true};o.hit_seen={};o.hit_awarded=0
@@ -180,14 +192,17 @@ elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="
         end
     end
     local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid") and
-        (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (mode=="no_category" and 1 or 0)
+        (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (fallback_reason and 1 or 0)
     if mode=="invalid_then_valid" then
         damage.IsSensorCollision=true;strike();strike();damage.IsSensorCollision=false
         assert(st.contacts==0 and s.reserve==2*cost)
     end
     strike();near(s.reserve,2*cost+reward)
     if mode=="contact_swap" then wpType=useCB and 9 or 10 end
-    pay();strike();near(s.reserve,cost+reward*(mode=="no_category" and 2 or 1.2))
+    pay();strike();near(s.reserve,cost+reward*(fallback_reason and 2 or 1.2))
+    if fallback_reason then
+        assert(st.fallbacks==2 and st.last_fallback==fallback_reason)
+    elseif reward>0 then assert((st.fallbacks or 0)==0 and st.last_category==category) end
     assert(st.contacts==(reward==0 and 0 or 2))
     near(s.remaining,seconds);assert(st.seconds==0)
 else

@@ -16,7 +16,7 @@ BOOT = h.BOOT.replace("not mod.weapons[3].engine",
                       "not mod.weapons[3] and not mod.stats.weapon_host.engines.wp03")
 assert BOOT != h.BOOT
 MODES = ("missing refused inactive natural limit full duplicate regrow_offscreen timeout ending hud hit weak small sensor other_hit "
-         "animal shell bad_damage sensor_contact contact_swap invalid_then_valid no_category stale_target bad_attack "
+         "animal shell bad_damage sensor_contact contact_swap invalid_then_valid no_category missing_holder missing_basic wrong_basic reflect_error stale_target bad_attack "
          "foreign no_key no_context tent pause healed wrong_index disabled no_master failed_read other_provider "
          "unchanged late_pause retired swap roundtrip serial lost_owner denied").split()
 CB = "checkpoint old_checkpoint bad_count big_duration unready session quest mixed".split()
@@ -88,11 +88,19 @@ def artifacts(folder, protected):
     assert not any(n.startswith(("natives/stm/gui/", "natives/stm/art/", "natives/stm/gamedesign/"))
                    or n.endswith((".pak", ".dll", ".json", ".toml")) for n in files)
     assert b"Requires the original" not in files["modinfo.ini"]
-    assert set(manifest["shared_resources"]) == {shared.target(k) for k in shared.INPUTS}
-    assert len(files) == 255 and not set(protected.values()).intersection(sha(data) for data in files.values())
+    assert set(manifest["shared_resources"]) == shared.resource_names()
+    assert len(files) == 257 and not set(protected.values()).intersection(sha(data) for data in files.values())
     assert sha(files[p.RESOURCES[1]]) == p.CATALOG
+    assert sha(files[p.RESOURCES[0]]) == shared.PROVIDER_SHA
+    assert files[p.RESOURCES[0]].count((shared.GUI + "\0").encode("utf-16le")) == 2
+    assert files[shared.CATALOG_FILE] == shared.private_catalog(files[p.RESOURCES[1]])
+    for n, uri, other in ((p.RESOURCES[1], shared.PROVIDER_URI, shared.PRIVATE_URI),
+                          (shared.CATALOG_FILE, shared.PRIVATE_URI, shared.PROVIDER_URI)):
+        assert files[n].count((uri + "\0").encode("utf-16le")) == 2
+        assert other.encode("utf-16le") not in files[n]
+        assert shared.STM + uri + ".18" in files
     for source, paths in {**shared.LINKS, None: (shared.GUI,)}.items():
-        data = files[shared.target(source) if source else p.RESOURCES[0]]
+        data = files[shared.target(source) if source else shared.PREFAB_FILE]
         for path in paths:
             assert shared.target(path) in files
             assert path.encode("utf-16le") not in data
@@ -102,7 +110,7 @@ def artifacts(folder, protected):
     assert "cb_boost_scar" not in engine and "function rewards.scar_before" not in engine
     assert "app.mcEnemyScarManager" in host and "app.mcEnemyScarManager" not in engine
     assert p.STANDALONE_BUILD in host and p.STANDALONE_BUILD in engine
-    print("PASS one full ZIP, 255 verified entries, private GUI links, dedicated assets, no original file collisions")
+    print("PASS one full ZIP, 257 verified entries, two isolated GUI catalogs, dedicated assets, no original file collisions")
     return host, engine
 
 
@@ -147,11 +155,26 @@ assert(mod.stats.errors==0)
             total += 1
     print("PASS", lib.__name__, total, "no-provider recovery cases")
     if engine:
+        cases = ("inactive", "limit", "duplicate", "other_provider", "hud", "foreign", "small", "weak",
+                 "hit", "animal", "missing_holder", "missing_basic", "wrong_basic", "no_category",
+                 "reflect_error", "contact_swap")
         for weapon in (9, 10):
-            for mode in ("inactive", "limit", "duplicate", "other_provider", "hud", "foreign", "small", "weak"):
+            for mode in cases:
                 h.case(lib, host, engine, weapon, mode, h.read("recovery"), h.BOOT, SDK,
                        provider_mode="present", scar_api=True)
-        print("PASS 16 provider-present recovery cases")
+        print("PASS", len(cases)*2, "provider-present recovery cases")
+
+
+def hud_routes(host, engine):
+    count = 0
+    for provider in ("present", "absent", "partial", "broken"):
+        setup = h.BOOT if provider == "present" else BOOT
+        modes = ("handoff", "instantiate_error", "source_changed") if provider in ("present", "absent") else ("unconfirmed",)
+        for mode in modes:
+            h.case(h.lua54, host, engine, 10, mode, h.read("hud_routes"), setup, SDK,
+                   provider_mode=provider, scar_api=True)
+            count += 1
+    print("PASS", count, "HUD provider routes, catalog identity and session-long exception lockout")
 
 
 def no_provider_shield(host, engine):
@@ -222,10 +245,17 @@ def check(donor, template, original, package):
             except ValueError:
                 continue
             raise AssertionError("invalid prefab accepted")
+        for data in (b"", shared.PROVIDER_URI.encode("utf-16le")):
+            try:
+                shared.private_catalog(data)
+            except ValueError:
+                continue
+            raise AssertionError("incomplete or malformed catalog accepted")
         print("PASS missing and foreign catalogs, malformed binary references rejected")
     standalone_cases(h.lua51, host, None)
     standalone_cases(h.lua54, host, engine)
     no_provider_shield(host, engine)
+    hud_routes(host, engine)
     # Same compiled ZIP with a visible read-only 1.15 adapter.
     h.replay(h.lua54, host, engine)
     h.player_cases(h.lua54, host, engine, build=p.STANDALONE_BUILD)
