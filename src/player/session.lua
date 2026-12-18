@@ -158,11 +158,15 @@ do
             and same(pm:call("getMasterPlayer"),p) and same(p:call("get_Character"),h)
             and h:call("get_IsMaster")==true
     end
+    local function requires_motion(wp)
+        local p=mod.weapons[wp]
+        return p and p.bracer and p.bracer.dev~=nil
+    end
     local function confirm(pm,p,h,wp,handling,go,ctrl,motion,layer)
         if not master(pm,p,h) or h:call("get_IsUserControl")~=true
             or not same(p:call("get_Object"),go) or go:call("get_Valid")~=true
             or not same(h:call("get_BaseActionController"),ctrl) then return false end
-        if wp==10 then
+        if requires_motion(wp) then
             local typ=sdk.typeof("via.motion.Motion")
             if not typ or not same(go:call("getComponent(System.Type)",typ),motion)
                 or not same(motion:call("get_GameObject"),go)
@@ -210,7 +214,7 @@ do
             or not live(ctrl) then return suspend(h,"loading") end
         local plugin=mod.weapons[wp]
         local motion,layer,weapon
-        if wp==10 then
+        if requires_motion(wp) then
             local typ=sdk.typeof("via.motion.Motion")
             motion=typ and go:call("getComponent(System.Type)",typ)
             if not live(motion) or not same(motion:call("get_GameObject"),go) then return suspend(h,"motion") end
@@ -228,7 +232,7 @@ do
         if stats.suspended_wp==wp and keep then return false end
         local changed=not keep or c.wp_type~=wp or not same(c.handling,handling) or not same(c.go,go)
             or not same(c.player,p) or not same(c.pm,pm)
-            or (wp==10 and (not same(c.motion,motion) or not same(c.layer,layer)))
+            or (requires_motion(wp) and (not same(c.motion,motion) or not same(c.layer,layer)))
         if changed then
             mod.teardown_active("weapon_change",keep)
             if stats.blocked then return false end

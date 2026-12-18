@@ -37,9 +37,7 @@ MODULES = (
     "ui/locales", "ui/catalog115", "player/surface", "player/hud", "ui/menu",
     "native2/gauntlet_animation", "native2/bracer_model", "player/animation",
     "boost/wp09_fx115", "player/hunter_effect", "player/wp10_cues",
-    "player/weapon_sdk", "player/wp10_receipts", "player/wp10_draw",
-    NATIVE, "weapons/wp09_charge_blade",
-    "weapons/wp10_insect_glaive", "lifecycle",
+    "player/weapon_sdk", NATIVE,
 )
 # The private catalog references GUI025000 in the original 1.15 PAK.
 # Neither a loose common GUI nor any historical gauntlet prefab is needed.
@@ -223,8 +221,11 @@ def host():
               "local PLAYER_BUILD=" + json.dumps(PLAYER_BUILD), source("player/header"),
               source("player/engine_loader"),
               "local function initialize_runtime()"]
-    for name in MODULES:
+    weapons = player_registry.validate_bindings(adapters, ROOT)
+    for name in (*MODULES, *weapons, "lifecycle"):
         body = source(name)
+        if name == "player/profiles":
+            body = cb.edit(body, [("        -- PLAYER_PROFILES", player_registry.lua_profiles(adapters))])
         if name == "core/input":
             body = player_input(body)
         if name == "core/command_result":

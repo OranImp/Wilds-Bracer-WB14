@@ -189,7 +189,14 @@ return function(mod)
     end
     function b.enter(p)
         local owner=ledger(p)
-        if not owner or (b.carry==nil and not b.new_hunter) then return end
+        if not owner then return end
+        -- Rebind only after the previous owner has surrendered its fractional stocks.
+        local changed=owner==b and p.bracer and p.bracer.dev and p.bracer.dev~=native
+        if changed then
+            native=p.bracer.dev;mod.bracer_native=native
+            b.state.duration=native.boost_seconds
+        end
+        if not changed and b.carry==nil and not b.new_hunter then return end
         local d=units(owner.state)
         local points=b.carry and b.carry*stock_cost(owner.state) or d.boost_initial or d.boost_capacity
         policy.stop(owner.state,"weapon_change")

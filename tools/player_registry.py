@@ -11,6 +11,16 @@ APPROVED = {
     "wp09": {"neutral": "boost", "sword": "driver", "axe": "driver"},
     "wp10": {"gesture": "boost", "spiral": "driver"},
 }
+# Code, tests and units require source review. JSON never supplies a module name.
+# The historical engine owns its own ledger. Native adapters share the L0 ledger.
+BINDINGS = {
+    "wp09": dict(modules=("weapons/wp09_charge_blade",), test="binding_wp09",
+                 owner="WB14", arm="baseline", audio="weapon", effect="weapon",
+                 cost=100, seconds=25, hosted=True),
+    "wp10": dict(modules=("player/wp10_receipts", "player/wp10_draw", "weapons/wp10_insect_glaive"),
+                 test="binding_wp10", owner="L0-115", arm="off", audio="shared", effect="shared",
+                 cost=200, seconds=24, hosted=False, initial=200, natural=1, combat=4, scar=50),
+}
 GAUNTLET = "natives/stm/art/vfx/effecteditor/player/pl_cm/pl_gauntlet/11_pl_gauntlet_"
 
 
@@ -23,6 +33,48 @@ def unique(pairs):
     result = dict(pairs)
     require(len(result) == len(pairs), "Duplicate player manifest field")
     return result
+
+
+def validate_bindings(adapters, root=ROOT):
+    require(set(adapters) == set(BINDINGS) == set(APPROVED), "Missing player binding")
+    modules = []
+    for key in sorted(adapters):
+        b = BINDINGS[key]
+        require(re.fullmatch(r"wp(?:0[0-9]|1[0-3])", key) and key != "wp03"
+                and b["hosted"] is (key == "wp09"), "Invalid player owner: "+key)
+        require(b["audio"] in ("weapon", "shared", "off") and b["effect"] in ("weapon", "shared", "off")
+                and b["arm"] == ("baseline" if b["hosted"] else "off"), "Invalid presentation: "+key)
+        for field in ("cost", "seconds") + (() if b["hosted"] else ("initial", "natural", "combat", "scar")):
+            n = b.get(field)
+            require(type(n) in (int, float) and 0 <= n < 2**32 and (n > 0 or field not in ("cost", "seconds")),
+                    "Invalid player units: "+key+"."+field)
+        require(b.get("initial", 0) <= 3*b["cost"], "Excess initial reserve: "+key)
+        require(b["modules"] and b["modules"][-1].startswith("weapons/"+key+"_"), "Missing entry: "+key)
+        for module in b["modules"]:
+            path = root/"src"/(module+".lua")
+            require(re.fullmatch("(weapons|player)/"+key+"_[a-z0-9_]+", module)
+                    and module not in modules and path.is_file() and path.resolve() == path,
+                    "Duplicate, linked or missing player module: "+module)
+            modules.append(module)
+        test = root/"tests/player"/(b["test"]+".lua")
+        require(re.fullmatch("[a-z0-9_]+", b["test"]) and test.is_file() and test.resolve() == test
+                and test.read_text("utf8").strip(), "Missing player regression: "+key)
+    return modules
+
+
+def lua_profiles(adapters):
+    lines = []
+    for key in sorted(adapters):
+        b = BINDINGS[key]
+        fields = {name: b[name] for name in ("owner", "arm", "audio", "effect", "hosted", "cost", "seconds")}
+        fields["hud"] = "catalog"
+        pairs = [k+"="+json.dumps(v) for k,v in fields.items()]
+        if not b["hosted"]:
+            units = dict(initial=b["initial"], capacity=b["cost"]*3, cost=b["cost"], seconds=b["seconds"],
+                         natural_per_second=b["natural"], combat_per_second=b["combat"], scar=b["scar"])
+            pairs.append("dev={"+",".join("boost_"+k+"="+str(v) for k,v in units.items())+"}")
+        lines.append("        "+key+"={"+",".join(pairs)+"},")
+    return "\n".join(lines)
 
 
 def load(version, root=ROOT):
@@ -83,7 +135,7 @@ def load(version, root=ROOT):
                 require(owner == key or (owner == "shared" and kind == "effect"),
                         "Unregistered or foreign player resource: "+str(ident))
             if kind == "effect":
-                expected = {GAUNTLET+"001", GAUNTLET+"020"} if key == "wp09" else set()
+                expected = {GAUNTLET+"001", GAUNTLET+"020"} if BINDINGS[key]["effect"] != "off" else set()
             else:
                 expected = {int(i) for (k, i), owner in reserved.items() if k == kind and owner == key}
             require(seen == expected, "Incomplete or unexpected player "+kind+" references: "+key)

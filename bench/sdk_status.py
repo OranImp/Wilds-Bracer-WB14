@@ -7,8 +7,8 @@ from pathlib import Path
 
 # The file format belongs to the observed SDK release. Require a schema review
 # before accepting a newer version, even if that checkout can build it.
-FORMAT = "2.0.0-rc.4"
-DIAGNOSTIC_FORMATS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0")
+FORMAT = "2.0.0-rc.5"
+DIAGNOSTIC_FORMATS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0")
 SUPPORTED = ("2.0.0-rc.2", *DIAGNOSTIC_FORMATS)
 STATES = {"no_status", "unavailable", "read_failed", "incomplete", "disabled", "unbound"}
 BLOCKED = {"paused", "tent", "menu", "disabled", "no_player", "unbound", "weapon_clear"}

@@ -31,7 +31,7 @@ def snapshot(obj, depth=0):
 
 def archive(missing, present):
     assert "diagnostic" not in sdk_status.summarize(present)
-    for version in ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0"):
+    for version in ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0"):
         assert sdk_status.summarize({**missing, "version": version}, last=True) == sdk_status.summarize(missing, last=True)
     a = sdk_status.summarize(missing, last=True)
     b = sdk_status.summarize(present, last=True)
@@ -63,7 +63,7 @@ def capture(label, stats, saved):
     data["diagnostics"]["wp02"]["data"]["address"] = 987654321
     out = sdk_status.summarize(data, include_events=True)
     assert "987654321" not in json.dumps(out)
-    for version in ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0"):
+    for version in ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0"):
         assert sdk_status.summarize({**data, "version": version}, include_events=True) == out
     diag = out["diagnostic"]
     assert diag["retained"] == len(diag["events"])

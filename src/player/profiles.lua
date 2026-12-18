@@ -1,14 +1,11 @@
 -- Player host: no sidecar engine for the long sword and no second combat clock.
 do
-    local ig={boost_initial=200,boost_capacity=600,boost_cost=200,boost_seconds=24,
-        boost_natural_per_second=1,boost_combat_per_second=4,boost_scar=50}
     local profiles={
         wp03={owner="Ascendance-1.15",external=true,hud="native",arm="native"},
-        wp09={owner="WB14",hud="catalog",arm="baseline"},
-        wp10={owner="L0-115",hud="catalog",arm="off",audio="shared",dev=ig},
+        -- PLAYER_PROFILES
     }
     mod.bracer_profiles=profiles
-    mod.bracer_native=ig
+    mod.bracer_native=profiles.wp10.dev -- cold start, rebound on ledger entry
     mod.native2={}
     mod.stats.native2={}
     -- Compatibility for hosted plug-ins that inspect the old renderer. No
@@ -34,7 +31,8 @@ do
     function mod.bracer_rate()
         local h=mod.cache.hunter
         local ok,v=pcall(function() return h:call("get_IsCombat") end)
-        return ok and v==true and ig.boost_combat_per_second or ig.boost_natural_per_second
+        local units=mod.bracer_native
+        return ok and v==true and units.boost_combat_per_second or units.boost_natural_per_second
     end
 
     local nextReport=0

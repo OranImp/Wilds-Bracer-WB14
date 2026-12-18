@@ -1,0 +1,5 @@
+local p=assert(mod.weapons[9])
+assert(p.hosted and p.engine==cb and p.bracer.cost==100 and p.bracer.seconds==25)
+assert(p.bracer.audio=="weapon" and p.bracer.effect=="weapon")
+switch(9)
+assert(b.profile().boost_cost==100 and mod.weapon_sdk.current(p.id))

@@ -1,4 +1,4 @@
-"""Run the real upgrade tool against wp02 in isolated rc.4 and release checkouts."""
+"""Run the real upgrade tool against wp02 in isolated rc.5 and release checkouts."""
 from contextlib import redirect_stdout
 import io
 import json
@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT))
 from bench import wb
 from bench.sdk_status import FORMAT
 
-RC3, RC4, FINAL = "2.0.0-rc.3", "2.0.0-rc.4", "2.0.0"
+RC3, RC4, RC5, FINAL = "2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0"
 LEGACY = ("2.0.0-alpha.2", "2.0.0-rc.2")
 
 
@@ -21,7 +21,7 @@ def checkout(root, target):
     # Keep both targets in their own modules; no edits to the live version.
     root.mkdir()
     source = wb.read(ROOT/"build.py")
-    assert FORMAT in (RC4, FINAL) and source.count(f'L0_VERSION = "{FORMAT}"') == 1
+    assert FORMAT in (RC5, FINAL) and source.count(f'L0_VERSION = "{FORMAT}"') == 1
     (root/"build.py").write_text(source.replace(f'L0_VERSION = "{FORMAT}"',
                                                 f'L0_VERSION = "{target}"'), encoding="utf8")
     shutil.copytree(ROOT/"src", root/"src", ignore=shutil.ignore_patterns("engines"))
@@ -31,7 +31,8 @@ def checkout(root, target):
 
 
 def check(folder):
-    candidate = checkout(folder/"candidate", RC4)
+    prior = checkout(folder/"prior", RC4)
+    candidate = checkout(folder/"candidate", RC5)
     release = checkout(folder/"release", FINAL)
     key = "wp02"
     original = ROOT/"src/native2/weapons/wp02.json"
@@ -72,7 +73,7 @@ def check(folder):
             del data["diagnostics"]
         return b"\xef\xbb\xbf" + json.dumps(data, indent=4).replace("\n", "\r\n").encode()
 
-    for version in (*LEGACY, RC3):
+    for version in (*LEGACY, RC3, RC4):
         for diagnostic in (False, True):
             raw = fixture(version, diagnostic)
             if diagnostic and version in LEGACY:
@@ -80,9 +81,11 @@ def check(folder):
                     reject(build, raw, "Legacy manifests")
                 continue
             via = migrate(candidate, raw, version)
-            assert migrate(release, via, RC4) == migrate(release, raw, version)
+            assert migrate(release, via, RC5) == migrate(release, raw, version)
+            assert migrate(candidate, migrate(prior, raw, version), RC4) == via
+    reject(prior, fixture(RC5, True), "Only ")
     for build in (candidate, release):
-        for version in ("1.0.0", "2.0.0-rc.1", "2.0.0-rc.5", "2.1.0"):
+        for version in ("1.0.0", "2.0.0-rc.1", "2.0.0-rc.6", "2.1.0"):
             reject(build, fixture(version, False), "Only ")
         raw = fixture(RC3, True)
         reject(build, raw[:-1], "Expecting")

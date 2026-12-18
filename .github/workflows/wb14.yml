@@ -32,6 +32,7 @@ jobs:
           python -B tests/check_l0_sdk.py
           python -B tests/check_sdk_migration.py
           python -B tests/check_sdk_contract.py
+          python -B tests/check_foundation.py
           python -B tests/check_sdk_diagnostics.py
           python -B tests/check_cb07.py
           python -B tests/check_installer.py --catalog-only

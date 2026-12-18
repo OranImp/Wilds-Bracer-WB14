@@ -28,14 +28,15 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 NATIVE_SHARED_DIR = ASSETS_DIR / "native_shared"
 
 VERSION = "1.2.2"
-L0_VERSION = "2.0.0-rc.4"
+L0_VERSION = "2.0.0-rc.5"
 # A new target must opt in. A newer release must never migrate backwards.
 _OBSERVER_SOURCES = ("2.0.0-alpha.2", "2.0.0-rc.2", "2.0.0-rc.3")
 OBSERVER_MIGRATIONS = {
     "2.0.0-rc.4": _OBSERVER_SOURCES,
-    "2.0.0": (*_OBSERVER_SOURCES, "2.0.0-rc.4"),
+    "2.0.0-rc.5": (*_OBSERVER_SOURCES, "2.0.0-rc.4"),
+    "2.0.0": (*_OBSERVER_SOURCES, "2.0.0-rc.4", "2.0.0-rc.5"),
 }[L0_VERSION]
-DIAGNOSTIC_MANIFESTS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0")
+DIAGNOSTIC_MANIFESTS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0")
 # Only the original three modules use the 1.x SDK and the old package builder.
 SDK_VERSION = "1.0.0"
 L0_SDK_VERSION = L0_VERSION
