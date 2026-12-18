@@ -247,6 +247,17 @@ def driver_cases(lib, host, engine):
         before = 'enumVals["app.PlayerKey.PAD.ATTACK_SP_B"]=4' if mode == "layout" else ""
         case(lib, host, engine, 3 if mode == "long_sword" else 10, mode, read("driver_input"), BOOT, before)
         total += 1
+    for mode in ("retail", "drawn", "rebound", "deferred", "interrupted"):
+        case(lib, host, engine, 10, mode, read("wp10_driver_lock"), BOOT)
+        total += 1
+    if engine:
+        # The original fixture immediately ends the attack after confirming payment.
+        finish = "    control.session=nil\nend\n"
+        assert DRAW_BASE.endswith(finish)
+        opening = DRAW_BASE.removesuffix(finish) + "end\n"
+        for mode in ("sword", "axe"):
+            case(lib, host, engine, 9, mode, opening + read("wp09_driver_lock"))
+            total += 1
     for timing in ("same", "late", "tap"):
         for mode in ("stowed empty dodge mouse pad guard carrier_timeout rejected key_changed key_off key_conflict "
                      "first_mouse first_pad first_dodge"

@@ -5,6 +5,9 @@ do
     local api=mod.weapon_sdk
     function mod.play_glaive(spec,options)
         local stage=spec.stage
+        -- The native descending slash and our spiral share cHoldAttackSuper.
+        -- Neither a free re-entry nor a paid request can replace a live clip.
+        if stage=="spiral" and mod.weapons[10].driver_busy() then return false end
         local driver=stage=="spiral" and (options.manual or not options.already_active)
         if stage~="gesture" and not driver then return mod.motion_player.play(spec) end
         local p=mod.active_plugin

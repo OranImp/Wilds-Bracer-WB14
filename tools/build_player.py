@@ -216,6 +216,7 @@ def player_input(body):
     return cb.edit(body, [
         (clear, clear + "        mod.driver_input.clear()\n"),
         (frame, frame + "        mod.driver_input.begin_frame()\n"),
+        ('            inp.queue("driver")', "            mod.driver_input.queue()"),
         (ui, ui + "            mod.driver_input.clear()\n"),
         (buffered, '        if (kind=="primary" or kind=="secondary") and mod.driver_input.matches() then return false end\n'
          + buffered),
@@ -345,7 +346,7 @@ def draw_driver(text):
         (blocked, "            or not mod.driver115.bound()\n"
          + blocked + '            mod.driver115.cancel_draw("disabled")\n'),
         ("        local driver_edge=fresh_driver and not held and not boost.input_on(input,api.boost_dodge)",
-         "        local driver_edge=fresh_driver and not mod.driver115.drawing and not held and not boost.input_on(input,api.boost_dodge)"),
+         "        local driver_edge=fresh_driver and not mod.driver115.busy() and not held and not boost.input_on(input,api.boost_dodge)"),
         (claim, claim +
          "        if mod.driver115.drawing then\n"
          "            local conflict=modifier or held or neutral or pad_conflict or light or heavy or guard_key\n"
