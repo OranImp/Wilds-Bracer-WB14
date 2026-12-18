@@ -10,7 +10,7 @@ do
     local function owner()
         local p=mod.active_plugin
         return p and p==mod.weapons[10] and p.bracer==mod.bracer_profiles.wp10
-            and not mod.bracer_model.has_provider(p) and p
+            and not mod.bracer_model.has_provider(p,true) and p
     end
     function api.audio_owner()
         local p=owner()
@@ -19,7 +19,7 @@ do
     function api.allowed()
         local p=owner()
         local s=mod.boost.state
-        return p and not p.bracer_effect and mod.cfg.gauntlet_model and mod.owns_glaive()
+        return p and not mod.bracer_model.yielded(p.id) and not p.bracer_effect and mod.cfg.gauntlet_model and mod.owns_glaive()
             and s.phase=="active" and s.remaining>0
     end
     function api.release()

@@ -84,13 +84,22 @@ def player_model(body):
     sync = "    function api.sync(now,s)"
     return cb.edit(body, [
         (section("    function api.claim(", "    local function owner("), source("player/claims")),
-        ("local function owner(p)", "local function owner(p,releasing)"),
+        ("local function owner(p)", "local function owner(p,releasing,audio)"),
+        ('if p.id=="wp03" then return "weapon" end',
+         'if p.id=="wp03" then return "weapon" end\n'
+         '        if not releasing and not audio and api.yielded(p.id) then return "manual" end'),
+        (section("        -- HUD02 marks wp10", "    local function live("),
+         source("player/mount_owner")),
         ("or (claims[p.id] and next(claims[p.id]))", "or claimed(p.id,releasing)"),
         ("        local ok,v=pcall(o.call,o,k)",
          "        if not live(o) then return end\n        local ok,v=pcall(o.call,o,k)"),
         ('if typ then return o:call("getComponent(System.Type)",typ) end',
          'if typ and live(o) then return o:call("getComponent(System.Type)",typ) end'),
         guarded_lookup(body, "resolve", "change", "live", 25),
+        ('if wp~=9 and wp~=10 then return nil,"unregistered" end',
+         'local p=mod.weapons[wp]\n'
+         '        if not p or p~=mod.active_plugin or not p.bracer or p.bracer.external\n'
+         '            or p.bracer~=mod.bracer_profiles[p.id] then return nil,"unregistered" end'),
         (section("    local function change(", "    local function stop(reason)"), source("player/mount_write")),
         ("if lease and lease.key~=b.key then", "if lease and (lease.revoked or lease.key~=b.key) then"),
         ('                    stop("write_rejected");blocked=true;return',
@@ -250,8 +259,9 @@ def host():
         if name == "core/config":
             # Register before the first load. A legacy schema migration can
             # immediately persist defaults, before any input module runs.
+            prefs = "".join("yield_"+key+"=false," for key in sorted(adapters))
             body = cb.edit(body, [("        dodge_delay_scope=1,",
-                                  "        dodge_delay_scope=1,player_dodge_scope=3,")])
+                                  "        dodge_delay_scope=1,player_dodge_scope=3,"+prefs)])
         if name == "native2/bracer_model":
             body = player_model(body)
         if name == "native2/gauntlet_animation":

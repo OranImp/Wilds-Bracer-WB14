@@ -1,7 +1,10 @@
     -- Player-only extension inside the checked model adapter. Return a fresh
     -- reference on demand, never put an engine handle into the animation state.
-    function api.has_provider(p)
-        return blocked or owner(p)~=nil
+    function api.yielded(id)
+        return mod.cfg["yield_"..id]==true
+    end
+    function api.has_provider(p,audio)
+        return blocked or owner(p,false,audio)~=nil
     end
     function api.motion_current(id,key)
         local p=mod.active_plugin
@@ -22,9 +25,11 @@
         -- An already visible model never grants implicit animation control.
         return verified_target(id,switched)
     end
-    function api.forearm_key(arm)
+    function api.forearm_key(arm,weapon)
         -- Read only. A known stock attachment can be visible before activation.
         -- Effects go on the hunter, never on the object or the slinger.
-        local target,key=verified_target("wp10",true)
-        if target and same(target,arm) and api.motion_current("wp10",key) then return key end
+        local p=mod.active_plugin
+        if not p or p.wp_type~=(weapon or 10) or p.bracer.effect~="shared" then return end
+        local target,key=verified_target(p.id,true)
+        if target and same(target,arm) and api.motion_current(p.id,key) then return key end
     end

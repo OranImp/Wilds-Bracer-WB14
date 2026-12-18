@@ -156,8 +156,19 @@ do
         local id=p and p.id
         if id and sources[id]==nil then return end
         if not id then return end
-        chooser.draw(id)
         local zh=mod.cfg.language=="zh"
+        local label=zh and "让出护腕模型、动画和前臂特效" or "Leave bracer model, animation and effects to other mods"
+        local changed,on=imgui.checkbox(label.."###WB14_Yield_"..id,model.yielded(id))
+        if changed then
+            local key="yield_"..id
+            local old=mod.cfg[key]
+            mod.cfg[key]=on
+            state.save_error=not mod.save_config()
+            if state.save_error then mod.cfg[key]=old end
+        end
+        if state.save_error then imgui.text(zh and "让出设置未保存" or "Preference not saved") end
+        if model.yielded(id) then return end
+        chooser.draw(id)
         local st=mod.stats.bracer_model
         if st.state=="already_enabled" and not enabled then
             imgui.text(zh and "已有护腕保持原样" or "Existing gauntlet preserved")

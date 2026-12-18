@@ -226,7 +226,7 @@ def cue_fixture():
 
 def cue_cases(lib, host, engine):
     modes = ("ignite holstered z stowed_z restart ordinary submit_error spiral_submit_error effect_callback_error empty reject no_pose switch tent paused "
-             "expiry claim late_claim foreign_user native missing_joint missing_cog bad_joint path slot "
+             "expiry claim manual_yield late_claim foreign_user native missing_joint missing_cog bad_joint path slot "
              "shrink foreign copy loading timeout fx_list fx_slot_set fx_slot_get fx_count "
              "dead_provider takeover model visible alien changed_arm muted arm_off model_off "
              "owns_audio owns_effect delayed late_bank hook_fail no_method stale_hook switch_hook "

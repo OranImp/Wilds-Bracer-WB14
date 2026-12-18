@@ -84,6 +84,7 @@ def main():
     assert "fixture_route" not in host and "example_driver" not in host and "wp00" not in registry.APPROVED
     for lib in (lua51, lua54):
         exercise(lib, host, ROOT)
+        h.case(lib, host, None, 10, "yield", h.MODEL+h.read("yield"))
         for mode in ("shutdown", "shutdown_failure", "refused", "controller", "bank", "stress", "reloads"):
             h.case(lib, host, None, 10, mode, h.read("lifetime"), h.BOOT)
     print("PASS registered bindings, cleanup faults, 1000 switches + 1000 cycles per Lua runtime")

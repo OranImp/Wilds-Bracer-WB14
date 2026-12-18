@@ -28,6 +28,7 @@ end
 if mode=="native" then ability._BoostGauntletEffectContainer=obj("native") end
 if mode=="claim" then assert(model.claim("wp10","other",true)) end
 if mode=="owns_audio" then p.bracer_audio=true end
+if mode=="manual_yield" then mod.cfg.yield_wp10=true end
 if mode=="owns_effect" then p.bracer_effect=true end
 if mode=="dead_provider" then last_slot=function() provider.dead=true end end
 if mode=="takeover" then last_slot=function() assert(model.claim("wp10","other",true)) end end
@@ -162,7 +163,7 @@ if not silent and not late and not bad then
 else assert(#soundMock.plays==0 and unsafe==0) end
 if mode=="hook_fail" or mode=="no_method" then
     assert(cues.visual_error and not hooks["app.cHunterEffect::update"] and fx.requests==0)
-elseif mode=="claim" or mode=="model_off" or mode=="owns_effect" then
+elseif mode=="manual_yield" or mode=="claim" or mode=="model_off" or mode=="owns_effect" then
     assert(count==0 and fx.requests==0 and not cues.visual_error)
 else
     if mode=="glaive_first" then bind() end

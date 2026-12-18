@@ -17,6 +17,7 @@
             list[who]="requested"
         end
         claims[id]=next(list) and list or nil
+        mod.status_dirty=true
         return true
     end
     function api.released(id,who)

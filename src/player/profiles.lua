@@ -21,8 +21,8 @@ do
             assert(profile.hud=="catalog" and not p.external_hud)
             -- The model adapter uses this marker to retire the old renderer.
             -- Arm audio and forearm effects have their own ownership checks.
+            if profile.dev then p.external_gauntlet=true end
             if profile==profiles.wp10 then
-                p.external_gauntlet=true
                 mod.glaive_cues.attach(p)
             end
         end
@@ -53,7 +53,9 @@ do
         local quiet=now<nextReport and info.serial==s.serial and info.phase==s.phase and info.hud==hud
             and info.arm==arm and info.visible==s.visible and info.paused==s.paused and info.in_tent==s.in_tent
         info.serial=s.serial;info.phase=s.phase
-        info.hud=hud;info.arm=arm;info.arm_owner=arm=="external" and "external" or "shared"
+        info.hud=hud;info.arm=arm;info.arm_owner=(arm=="external" or arm=="manual" or arm=="native_owner"
+            or arm=="already_enabled") and "external" or arm=="enabled" and "shared" or "none"
+        info.yielded=mod.bracer_model.yielded(id)
         info.degraded=hud=="catalog_unavailable" or hud=="failed" or arm=="fault"
         info.cost=s.cost;info.capacity=s.cost*3;info.reserve=s.reserve*s.cost;info.stocks=s.ready_stocks
         info.remaining=s.remaining;info.duration=s.duration
