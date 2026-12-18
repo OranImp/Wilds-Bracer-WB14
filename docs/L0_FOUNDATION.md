@@ -1,6 +1,6 @@
 # L0 底座接入与验收
 
-`2.0.0-rc.5` 只作为本地候选。P0 单人测试仍在 `rc.3-hotfix.1` 上，助手 1.0.1 只对应那一版。玩家包、默认观察包和 EntryTrace 使用三种互斥的运行方式。完整 Ascendance Long Sword 1.15 始终保留，太刀的动作、扣费、增幅中命中回充、原生 HUD 与护腕仍归原作者。闪避延迟默认关。
+玩家构建 `2.0.0-rc.5-hotfix.1` 只作为本地候选。接口版本保持 `2.0.0-rc.5`。P0 单人测试仍在 `rc.3-hotfix.1` 上，助手 1.0.1 只对应那一版。玩家包、默认观察包和 EntryTrace 使用三种互斥的运行方式。完整 Ascendance Long Sword 1.15 始终保留，太刀的动作、扣费、增幅中命中回充、原生 HUD 与护腕仍归原作者。闪避延迟默认关。
 
 ## 接入范围
 
@@ -21,7 +21,7 @@
 2. 有了可复核的真实证据后，在 [weapons.csv](registry/weapons.csv)、[moves.csv](registry/moves.csv) 和 [resources.csv](registry/resources.csv) 声明归属、动作与资源。在 [player_adapters.json](registry/player_adapters.json) 登记版本、角色、路线、GUI025000、动画优先级和引用。只接受 `observe`、`request`、`confirm` 这三项授权。清单不能指定代码路径。
 3. 在 [player_registry.py](../tools/player_registry.py) 的 `APPROVED` 登记路线到 `boost` 或 `driver` 的映射。在 `BINDINGS` 同步声明模块、唯一测试名、拥有者、显示策略、计量和可选素材摘要。新增模块在 `src/player/adapters/wpNN_slug.lua`，按声明顺序编译，最后一个模块调用 `mod.register_weapon(p)`。回归位于 `tests/player/<test>.lua`。不得改写旧太刀或向 1.x 分派追加武器。
 4. 新增武器使用 `hosted=False`、`arm="off"`。这里的 off 表示停用旧渲染器。L0 仍会按归属检查已有护腕。`audio`、`effect` 可各选 `weapon`、`shared` 或 `off`。`cost` 和 `seconds` 必须为有限正数，`initial` 不超过三格，`natural`、`combat`、`scar` 分别为自然回复、战斗回复与伤口回复。托管盾斧保留自己的账本。
-5. 新素材源文件放在 `assets/wpNN/natives/stm/wb_boost/wpNN/`。在绑定的 `assets` 中以包内小写路径为键，值为文件 SHA-256。构建时核对命名空间、链接、路径冲突、摘要、动作库 ID 和动作列表引用、音库 ID 及特效路径。素材不全时停止完整构建。新增素材时不生成只含两份 Lua 的 HUD02 差异包。
+5. 新素材源文件放在 `assets/wpNN/natives/stm/wb_boost/wpNN/`。在绑定的 `assets` 中以包内小写路径为键，值为文件 SHA-256。构建时核对命名空间、链接、路径冲突、摘要、动作库 ID 和动作列表引用、音库 ID 及特效路径。素材不全时停止完整构建。新增武器素材时不生成 HUD02 差异包。
 6. 用 [隔离样例](../tests/check_foundation.py) 对照注册流程和[结算用例](../tests/player/binding_sample.lua)。样例在临时副本选择空槽，使用每格 80、时长 17 秒的模拟账本和合成素材，验证按键、一次性回执、跨武器折算和显示。测试素材与付费路线不进入交付包。真实招式确认与扣费仍遵循[玩家 SDK](PLAYER_SDK.md)。
 
 ## 护腕和主条
@@ -66,8 +66,10 @@ python -B tests/check_sdk_diagnostics.py --benchmark
 
 ## 单人验收清单
 
-需另行授权安装和启动。不要动正在使用的 P0 测试环境。每组注明游戏 Build、REFramework 版本、包摘要、1.15 加载情况、当前武器、场景与按键设备。既有 P0 记录按版本保留。以下项目尚未在 rc.5 实机验收。
+需另行授权安装和启动。不要动正在使用的 P0 测试环境。每组注明游戏 Build、REFramework 版本、包摘要、1.15 加载情况、当前武器、场景与按键设备。既有 P0 记录按版本保留。原 rc.5 仅完成一次太刀转虫棍的单人实测。热修复待实机验收。
 
+- [ ] 以同一武器测试收刀和已拔刀状态。Z 启动后在起手、动作中及收招前分别短按或按住，检查首招不中断、无第二次扣费、松手无补招。收招后再按可正常出下一招。剑、斧、大车轮分别记录。另试闪避和手动派生。
+- [ ] F9 标题应为 `2.0.0-rc.5-hotfix.1`。切换中英文，检查总览、按键、武器招式、HUD 与通用、诊断及 REFramework 入口。重点查看“让出护腕模型、动画和前臂特效”、动画状态和盾斧手柄提示。
 - [ ] 玩家版从盾斧和虫棍分别进场。F9 核对版本、闪避延迟默认关闭。验证 G 开启和重开，Z 成功、拒绝和中断的实际动作、费用、主条和声音。收刀 Z 仅拔刀不能通过。
 - [ ] 找到可验证的挂点后，记录展开、循环、收起、付费重开和正常到期。对照已有模型、其他提供方、F9 手动让出和重新取得控制。记录前臂 001 与 020 有无叠加、残留。找不到可接管挂点时记为未测。
 - [ ] 在小数储备下往返盾斧、虫棍、完整太刀 1.15 与未接入武器，包含按住键、进出帐篷、失去控制、重载。检查储备折算、松键要求、太刀原生主条和命中回充。不得用旧太刀代测。
@@ -88,4 +90,4 @@ python -B tests/check_sdk_diagnostics.py
 
 本地有核验过的 HUD02 与完整太刀原件时，给 `check_foundation.py` 和 `check_player.py` 追加 `--hud02 <HUD02.zip> --ascendance <原作者1.15.zip>`。按[玩家构建说明](L0_PLAYER.md#可复现构建)生成完整包、差异包与清单。正式版只在临时副本[演练迁移](../bench/GUIDE.md#正式版升级演练)，检查 F9 与脚本双向拒载。
 
-本轮源码独立于 rc.4 和 P0，回退开发可直接使用原有检出。HUD02 更新只适用于两份脚本均匹配清单 `before` 的基线。恢复时先核对 `after`，只成对恢复原有两份 Lua，再校验 `before`。完整包按原备份和[回退说明](L0_PLAYER.md#手动安装与恢复)处理。两个模组各有独立的 `modinfo.ini`，不能将它们作为游戏运行文件互相覆盖。
+本轮源码独立于 rc.4 和 P0，回退开发可直接使用原有检出。HUD02 更新只适用于两份脚本和 WB14 字体均匹配清单 `before` 的基线。恢复时先核对 `after`，整组恢复原有两份 Lua 和字体，再校验 `before`。详见[本地热修复](L0_PLAYER.md#本地热修复)。完整包按原备份和[回退说明](L0_PLAYER.md#手动安装与恢复)处理。两个模组各有独立的 `modinfo.ini`，不能将它们作为游戏运行文件互相覆盖。
