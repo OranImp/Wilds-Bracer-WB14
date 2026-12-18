@@ -90,8 +90,16 @@ def catalog():
                   "Unreviewed REFramework DLL")
     payload = (setup.HERE/"Payload.cs").read_text("utf8")
     framework = (setup.HERE/"RefBuilds.cs").read_text("utf8")
-    setup.require(setup.VERSION == build_player.PLAYER_BUILD and setup.MANIFEST == build_player.MANIFEST,
-                  "Installer and hosted player differ")
+    # Setup 1.0.1 remains pinned to the released P0 player while a candidate
+    # is built independently. Verify both identities, including the ZIP bytes
+    # and manifest pins, even on runners without the original artifacts.
+    setup.require((setup.VERSION, setup.PLAYER, setup.MANIFEST, setup.PLAYER_SHA, setup.MANIFEST_SHA) == (
+        "2.0.0-rc.3-hotfix.1", "WB14-L0-2.0.0-rc.3-hotfix.1.zip", "manifest-hotfix.1.json",
+        "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0",
+        "ae33ba04f0d2f9a8365f21ba56dec0c942ffe862e7c2e5e2a311a50c6f23bafd",
+    ), "Unexpected released installer payload")
+    setup.require(build_player.PLAYER_BUILD != setup.VERSION and build_player.MANIFEST != setup.MANIFEST,
+                  "Local candidate overlaps the released setup identity")
     setup.require(all(value in payload for value in (setup.VERSION, setup.PLAYER_SHA, setup.MANIFEST_SHA,
                                                    setup.ASC_INDEX, build_player.ORIGINAL)), "Different EXE pins")
     setup.require(setup.REF_TABLE in framework, "Different runtime REF catalog")
