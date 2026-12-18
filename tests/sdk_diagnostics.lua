@@ -210,6 +210,7 @@ elseif scenario=="reentry" then
     setPose(86,.5);local e=press(mergedState,7)
     assert(e.before.seq==seq and e.after.seq==seq and e.delay==0)
     assert(e.result==(hook and "same_signature" or "rewind"))
+    capture("reentry",mod.stats)
     if hook then
         enter(hunterObj.addr);enter(hunterObj.addr)
         assert(press(mergedState,7).result=="multiple_calls")
@@ -217,6 +218,7 @@ elseif scenario=="reentry" then
         assert(press(mergedState,7).result=="pending")
         enter(hunterObj.addr);ctrlObj.addr=ctrlObj.addr+10
         local gap=press(mergedState,7);assert(not gap.before and not gap.entry_calls)
+        capture("gap",mod.stats)
         enter(hunterObj.addr);step(1,.3)
         assert(view()~=v and view().edge_count==0 and not view().continuous)
     end
@@ -272,6 +274,25 @@ elseif scenario=="intervals" then
     assert(view()~=old and not view().continuous)
     mod.stats.native2.latest.sample_index=mod.frame.index-1
     p.on_tick(mod,os.clock());clean()
+elseif scenario=="performance" then
+    -- The game-facing clock is deterministic. Measure only this mock loop
+    -- with a separate wall clock supplied by the test harness.
+    status._AscendanceBoostAbility=ability
+    step(64)
+    local current=view()
+    local first=current.coverage.samples
+    local start=wall_time()
+    for i=1,4096 do
+        mergedState[7]=i%32==0
+        if hook and mergedState[7] then enter(hunterObj.addr) end
+        step()
+    end
+    elapsed=wall_time()-start
+    assert(current==view() and current.coverage.samples-first==4096)
+    assert(current.edge_count==128 and #current.events==96)
+    assert(current.coverage.entry_calls==(hook and 128 or nil))
+    assert(current.coverage.same_signature==(hook and 128 or nil))
+    capture("performance",mod.stats)
 elseif scenario=="history" then
     for i=1,103 do press(mergedState,7) end
     assert(#v.events==96 and v.edge_count==103 and v.data.edges==103)
