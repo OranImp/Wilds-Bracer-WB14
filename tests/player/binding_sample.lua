@@ -5,6 +5,15 @@ ledger.reserve=450
 switch(0)
 assert(b.profile().boost_cost==80 and ledger.reserve==180 and ledger.duration==17)
 assert(mod.cache.motion and demo.bracer.hud=="catalog")
+ready=true;d2dInitCb();d2dPaintCb();tick(3,.05)
+local hud=mod.native_hud
+assert(hud.is_drawing() and hud.stats.cost==80 and hud.stats.controls==9)
+for _,stocks in ipairs({0,.125,.5,1,1.75,2,3}) do
+    ledger.reserve=stocks*80
+    hud.sync(now)
+    assert(values.Gauge_Current==stocks*200 and values.Gauge_Max==600 and values.Gauge_Threshold==200)
+end
+ledger.reserve=180
 local api=mod.weapon_sdk
 local function pay()
     local receipt=assert(api.request(demo.id,{driver_pressed=true},"fixture_route"))
@@ -19,6 +28,14 @@ pay()
 assert(ledger.reserve==100 and ledger.remaining==17)
 local snap=mod.presentation.active_state()
 assert(snap.reserve==1.25 and snap.time==1 and snap.cost==80)
+ledger.duration=34;ledger.remaining=8.5
+hud.sync(now)
+assert(values.Gauge_Timer==25 and values.Gauge_Current==250)
+snap.generation=snap.generation-1
+hud.sync(now,snap);assert(not hud.is_drawing())
+snap=mod.presentation.active_state();snap.cost=200
+hud.sync(now,snap);assert(not hud.is_drawing())
+hud.sync(now);assert(hud.is_drawing())
 switch(10)
 assert(b.profile().boost_cost==200 and math.abs(ledger.reserve-250)<.1 and not demo.token)
 assert(not mod.weapon_sdk.current(demo.id))

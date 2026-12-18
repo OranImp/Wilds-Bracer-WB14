@@ -47,6 +47,7 @@ do
         if not ok then st.cleanup_failed=true end
         nh.instance=nil;nh.id=nil;nh.gui_comp=nil;nh.view=nil;nh.panels={}
         nh.parameters=nil;nh.catalog=nil;nh.pfb_obj=nil;nh.ready=false;nh.pending=nil
+        st.weapon=nil;st.cost=nil;st.generation=nil
         st.readback=nil;st.parameters=nil;st.binding=nil;st.controls=0;st.ready=false
         drawing(false)
         st.state=state
@@ -154,6 +155,19 @@ do
         return visible(nh.gui_comp,"get_Enabled") and visible(nh.view,"get_Visible")
             and result.gauge_main_Visible~=false
     end
+    -- Only a reviewed profile can project a ledger onto the three stock
+    -- catalog. Keep the real units in diagnostics, not in GUI variables.
+    local function current(p,s)
+        return p and p==mod.active_plugin and p==mod.weapons[p.wp_type]
+            and p.bracer==mod.bracer_profiles[p.id] and p.bracer.hud=="catalog"
+            and s and s.visible and not s.in_tent and s.weapon_id==p.id
+            and s.generation==mod.stats.player.generation
+            and mod.valid(s.cost) and s.cost>0 and s.cost==p.bracer.cost
+            and mod.valid(s.duration) and s.duration>0 and mod.valid(s.remaining)
+            and mod.valid(s.reserve) and s.reserve>=0 and s.reserve<=3
+            and mod.valid(s.time) and s.time>=0 and s.time<=1
+            and mod.input_weapon_is_current(s.hunter) and mod.same(s.go,mod.cache.go)
+    end
     local function update(now,s)
         if not wanted() then
             local p=mod.active_plugin
@@ -162,8 +176,8 @@ do
             st.state=state;return
         end
         if nh.disabled then return end
-        if not s or not s.visible or s.in_tent or s.weapon_id~=mod.active_plugin.id
-            or not mod.input_weapon_is_current(s.hunter) or not mod.same(s.go,mod.cache.go) then
+        local p=mod.active_plugin
+        if not current(p,s) then
             nh.hide();nh.pending=nil;st.state=s and s.in_tent and "tent" or "hidden";return
         end
         -- A surface signal is useful on startup, but the native HUD must also
@@ -181,7 +195,7 @@ do
             return
         end
         nh.pending=nil
-        if not mod.input_weapon_is_current(s.hunter) then nh.hide();return end
+        if not current(p,s) then nh.hide();return end
         local cfg=mod.cfg
         if not nh.drawing or nh.x~=cfg.hud_x or nh.y~=cfg.hud_y or nh.scale~=cfg.hud_scale then
             local scale=nh.panels.scale
@@ -190,6 +204,8 @@ do
             pcall(function() scale:call("set_Position",Vector3f.new((nh.x-.5)*1920,(nh.y-.875)*1080,0)) end)
         end
         mod.drive_hud115(nh,s,lookup)
+        if not current(p,s) then nh.hide();return end
+        st.weapon=p.id;st.cost=s.cost;st.generation=s.generation
         if not nh.drawing then
             nh.gui_comp:call("set_Enabled",true)
             nh.view:call("set_Visible",true)
