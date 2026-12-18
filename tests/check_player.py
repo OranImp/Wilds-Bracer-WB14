@@ -216,6 +216,11 @@ def cue_fixture():
     end
     function o:add_ref()""")
     resource = mock[mock.index("function sdk.create_resource"):mock.index("ValueType={new=")]
+    # A hunter change now drops the last motion holder. Delegate only the
+    # subsequent bank reload to the motion mock, retaining every FX guard.
+    resource = "local motionResource=sdk.create_resource\n" + resource.replace(
+        "function sdk.create_resource(k,path)",
+        'function sdk.create_resource(k,path)\n    if k=="via.motion.MotionBankResource" then return motionResource(k,path) end')
     return MODEL + "\nlocal nextid,scenario=5000,player_case\n" + checks + resource + read("wp10_cues")
 
 

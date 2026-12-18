@@ -103,8 +103,16 @@ return function(mod)
             if (not mod.live or mod.live(cur)) and mod.same(cur,part.dynamic) then
                 if slot==n-1 then
                     if mod.live and count(part.motion)~=n then return end
-                    part.motion:call("setDynamicMotionBankCount",slot)
-                    part.motion:call("setupMotionBank")
+                    if mod.live then
+                        if not mod.live(part.dynamic) or not mod.same(part.motion:call("getDynamicMotionBank",slot),part.dynamic)
+                            or count(part.motion)~=n then return end
+                        if part.motion:call("setDynamicMotionBankCount",slot)==false or count(part.motion)~=slot then
+                            return false
+                        end
+                    else
+                        part.motion:call("setDynamicMotionBankCount",slot)
+                    end
+                    if part.motion:call("setupMotionBank")==false then return false end
                     st.detached=st.detached+1
                 else
                     st.retained=st.retained+1
@@ -114,21 +122,22 @@ return function(mod)
         end
     end
 
-    function pool.detach_owner(ownerTag)
+    local function drain(ownerTag)
+        local clean=true
         for k,part in pairs(pool.parts) do
-            if part.owner==ownerTag then
-                pool.detach(part)
+            if ownerTag==nil or part.owner==ownerTag then
                 pool.parts[k]=nil
+                local ok,result=pcall(pool.detach,part)
+                if not ok or result==false then clean=false end
             end
         end
+        -- Holders can be shared across rigs. Retire the cache when the last
+        -- player binding leaves, even after a failed or interrupted attach.
+        if mod.bracer_profiles and next(pool.parts)==nil then pool.res_cache={} end
+        return clean
     end
-
-    function pool.detach_all()
-        for k,part in pairs(pool.parts) do
-            pool.detach(part)
-            pool.parts[k]=nil
-        end
-    end
+    function pool.detach_owner(ownerTag) return drain(ownerTag) end
+    function pool.detach_all() return drain(nil) end
 end
 end)()
 initialize(mod)

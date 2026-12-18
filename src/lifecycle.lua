@@ -83,6 +83,27 @@ return function(mod)
 
     function mod.shutdown()
         if not mod.alive then return end
+        if mod.cleanup_player then
+            local player=mod.stats.player
+            if player.closing then return end
+            player.closing=true
+            local clean=mod.cleanup_player
+            if mod.ui and mod.ui.close then clean("ui.close",mod.ui.close) end
+            clean("shutdown.leave",mod.teardown_active,"shutdown",false)
+            mod.alive=false;mod.stats.ready=false
+            clean("host.shutdown",mod.weapon_host.shutdown_all)
+            clean("effects.reset",mod.vfx_sfx.reset)
+            clean("motion.stop",mod.motion_player.stop,"shutdown",false)
+            clean("motion.detach",mod.motion_banks.detach_all)
+            clean("hotkey.cancel",mod.hotkey.cancel)
+            mod.cache={};mod.boost.carry=nil
+            if _G[mod.GLOBAL_KEY]==mod then _G[mod.GLOBAL_KEY]=nil end
+            if _G.WildsBracer_Instances and _G.WildsBracer_Instances[mod.GLOBAL_KEY]==mod then
+                _G.WildsBracer_Instances[mod.GLOBAL_KEY]=nil
+            end
+            mod.save_status(true)
+            return
+        end
         if mod.ui and mod.ui.close then mod.ui.close() end
         if _G.WildsBracer_Instances and mod.GLOBAL_KEY then
             _G.WildsBracer_Instances[mod.GLOBAL_KEY]=nil

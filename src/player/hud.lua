@@ -42,7 +42,7 @@ do
     local function discard(state)
         pcall(hide)
         local ok=pcall(function()
-            if owned() then nh.instance:call("destroy",nh.instance) end
+            if owned() then assert(nh.instance:call("destroy",nh.instance)~=false,"HUD cleanup refused") end
         end)
         if not ok then st.cleanup_failed=true end
         nh.instance=nil;nh.id=nil;nh.gui_comp=nil;nh.view=nil;nh.panels={}
@@ -50,11 +50,13 @@ do
         st.readback=nil;st.parameters=nil;st.binding=nil;st.controls=0;st.ready=false
         drawing(false)
         st.state=state
+        return ok
     end
     function nh.release()
-        discard("released")
+        local ok=discard("released")
         nh.disabled=nil;nh.next_retry=nil;nh.wait_surface=nil
         st.missing=nil;st.reason=nil;st.error=nil
+        return ok
     end
     nh.on_weapon_switch=nh.release
     nh.stop=nh.hide

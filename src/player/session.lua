@@ -95,17 +95,27 @@ do
         return act,cat,idx,name:match("([^.]+)$") or name
     end
 
+    -- Legacy callbacks return nothing on success. An explicit refusal and
+    -- an exception both prevent handing resources to a successor.
+    local resources={releases=0,failures=0}
+    mod.stats.resources=resources
     local function cleanup(label,fn,...)
-        local ok,err=pcall(fn,...)
-        if not ok then
-            stats.blocked=stats.blocked or label
-            mod.fail(label,err)
-        end
+        local ok,result=pcall(fn,...)
+        if ok and result~=false then return true end
+        resources.failures=resources.failures+1
+        resources.last_failure={stage=label,weapon=stats.active_wp,generation=stats.generation,
+            reason=ok and "refused" or "exception"}
+        stats.blocked=stats.blocked or label
+        stats.recovery="reload"
+        mod.fail(label,ok and "cleanup refused" or result)
+        return false
     end
+    mod.cleanup_player=cleanup
     local function invalidate_commands(prev)
         stats.generation=stats.generation+1
-        mod.weapon_sdk.invalidate()
-        mod.command_result.invalidate()
+        cleanup("receipt.invalidate",mod.weapon_sdk.invalidate)
+        cleanup("command.invalidate",mod.command_result.invalidate)
+        cleanup("driver.clear",mod.driver_input.clear)
         cleanup("damage.release",mod.damage.release)
         cleanup("input.clear",mod.input.clear)
         mod.input.last_action_addr=nil;mod.input.last_action_short=nil
@@ -131,6 +141,10 @@ do
         cleanup("boost.clear",mod.boost.on_weapon_clear,reason)
         cleanup("hud.clear",mod.native_hud.on_weapon_switch)
         cleanup("audio.clear",mod.boost_audio.on_weapon_switch)
+        resources.releases=resources.releases+1
+        resources.last_release={weapon=stats.active_wp,generation=stats.generation,
+            reason=reason,complete=not stats.blocked}
+        mod.status_dirty=true
         stats.active_wp=-1;stats.active_name="None"
         if stats.blocked then
             -- A failed rollback can leave native resources in an unknown state.
@@ -277,7 +291,7 @@ do
         return mod.active_plugin~=nil
     end
     function mod.sync_player()
-        if stats.blocked or stats.leaving or stats.syncing then return false end
+        if stats.blocked or stats.leaving or stats.syncing or stats.closing then return false end
         if not sdk.is_managed_object then
             if mod.active_plugin or mod.cache.hunter or mod.boost.carry~=nil then
                 mod.teardown_active("no_validity_check",false)
