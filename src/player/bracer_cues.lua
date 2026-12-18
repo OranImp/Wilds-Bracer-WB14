@@ -28,17 +28,22 @@ local function channel(plugin,profile)
     end
     function api.audio_owner()
         local p=owner()
-        return p and p.bracer.audio=="shared" and not p.bracer_audio and not mod.boost.in_tent
+        return p and not st.audio_error and p.bracer.audio=="shared" and not p.bracer_audio and not mod.boost.in_tent
     end
     function api.allowed()
         local p=owner()
         local s=mod.boost.state
-        return p and profile.effect=="shared" and not mod.bracer_model.yielded(p.id) and not p.bracer_effect and mod.cfg.gauntlet_model and attached()
+        return p and not st.visual_error and profile.effect=="shared" and not mod.bracer_model.yielded(p.id) and not p.bracer_effect and mod.cfg.gauntlet_model and attached()
             and s.phase=="active" and s.remaining>0
     end
     function api.release()
         pending=nil;last=nil;heard=nil
-        fx.release()
+        return fx.release()
+    end
+    local function visual_fault()
+        st.visual_error="effect_unavailable"
+        mod.status_dirty=true
+        mod.cleanup_player("effect.stop."..id,fx.stop)
     end
     local function bind(p)
         local start,finish=p.on_boost_start,p.on_boost_end
@@ -91,7 +96,8 @@ local function channel(plugin,profile)
             api.release();return
         end
         if s.paused then pending=nil;return end
-        fx.maintain(mod)
+        if not st.visual_error and not pcall(fx.maintain,mod) then visual_fault() end
+        if mod.stats.player.blocked then return end
         local r=pending
         if not r then return end
         local age=now-r.time
@@ -103,18 +109,25 @@ local function channel(plugin,profile)
             r.visual=nil
             if age<.5 and not st.visual_error then
                 local ok=pcall(ignite,r)
-                if not ok then st.visual_error="effect_unavailable";fx.stop() end
+                if not ok then visual_fault() end
             end
         end
-        if r~=pending then return end
+        if r~=pending or mod.stats.player.blocked then return end
         -- The bank loads only after the hunter has been stable for two
         -- seconds. Permit a bounded warm-up, never play stale sounds on resume.
         if mod.cfg.boost_audio==false or not ba.request.gauntlet or not api.audio_owner()
             or ba.disabled or age>(r.closing and .5 or 2.2) then
             pending=nil;st.skips=st.skips+1
-        elseif ba.is_ready("gauntlet") then
-            pending=nil
-            if not pcall(play,r) then st.audio_error="playback_failed" end
+        else
+            local ok,ready=pcall(ba.is_ready,"gauntlet")
+            if pending~=r then return end
+            if not ok or ready then
+                pending=nil
+                if not ok or not pcall(play,r) then
+                    st.audio_error=ok and "playback_failed" or "bank_unavailable"
+                    mod.status_dirty=true
+                end
+            end
         end
     end
     bind(plugin)

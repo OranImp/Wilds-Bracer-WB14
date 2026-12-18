@@ -230,6 +230,7 @@ def cue_cases(lib, host, engine):
              "shrink foreign copy loading timeout fx_list fx_slot_set fx_slot_get fx_count "
              "dead_provider takeover model visible alien changed_arm muted arm_off model_off "
              "owns_audio owns_effect delayed late_bank hook_fail no_method stale_hook switch_hook "
+             "maintain_error audio_check_error audio_play_error "
              "shield_first glaive_first dead_clone stale_clone replaced_sound reacquire reset revoked toggle").split()
     test = cue_fixture()
     for mode in modes:

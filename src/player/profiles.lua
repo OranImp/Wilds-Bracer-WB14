@@ -48,15 +48,29 @@ do
         end
         if not id or profiles[id].external then return end
         local hud,arm=mod.stats.native_hud.state,mod.stats.bracer_model.state
+        local plugin,profile=mod.active_plugin,profiles[id]
+        local selection=mod.stats.native2.animation
+        local animation=selection.weapon==id and selection.effective or "none"
+        local channel=mod.stats.cues[id]
+        local audio=plugin.bracer_audio and "weapon" or profile.audio
+        local effect=plugin.bracer_effect and "weapon" or profile.effect
+        local yielded=mod.bracer_model.yielded(id)
+        if audio=="shared" and (mod.cfg.boost_audio==false or not mod.boost_audio.request.gauntlet
+            or mod.boost_audio.disabled or not mod.bracer_cues.audio_owner()) then audio="off" end
+        if effect=="shared" and (yielded or not mod.cfg.gauntlet_model or mod.bracer_model.has_provider(plugin)
+            or channel.audio.visual_error or channel.visual.state=="fault") then effect="off" end
         -- A different module may flush its status between periodic reports.
         -- Keep the snapshot in step with the HUD without adding disk writes.
         local quiet=now<nextReport and info.serial==s.serial and info.phase==s.phase and info.hud==hud
             and info.arm==arm and info.visible==s.visible and info.paused==s.paused and info.in_tent==s.in_tent
+            and info.yielded==yielded and info.animation==animation and info.audio_owner==audio and info.effect_owner==effect
         info.serial=s.serial;info.phase=s.phase
         info.hud=hud;info.arm=arm;info.arm_owner=(arm=="external" or arm=="manual" or arm=="native_owner"
             or arm=="already_enabled") and "external" or arm=="enabled" and "shared" or "none"
-        info.yielded=mod.bracer_model.yielded(id)
+        info.yielded=yielded;info.animation=animation;info.audio_owner=audio;info.effect_owner=effect
         info.degraded=hud=="catalog_unavailable" or hud=="failed" or arm=="fault"
+            or (channel~=nil and (channel.audio.visual_error~=nil or channel.audio.audio_error~=nil
+                or channel.visual.state=="fault"))
         info.cost=s.cost;info.capacity=s.cost*3;info.reserve=s.reserve*s.cost;info.stocks=s.ready_stocks
         info.remaining=s.remaining;info.duration=s.duration
         info.visible=s.visible;info.in_tent=s.in_tent;info.paused=s.paused

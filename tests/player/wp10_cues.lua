@@ -54,7 +54,8 @@ ba.request.gauntlet=mode~="arm_off"
 local late=mode=="delayed" or mode=="late_bank"
 if mode=="late_bank" then nativeMockEnabled=false end
 if not late then tick(64,.055) end
-local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio"
+local audio_failure=mode=="audio_check_error" or mode=="audio_play_error"
+local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio" or audio_failure
 if not silent and not late then assert(ba.is_ready("gauntlet"),ba.stats.error or "bank") end
 local bad=mode=="dead_clone" or mode=="stale_clone" or mode=="replaced_sound"
 if bad then
@@ -103,6 +104,11 @@ end
 s.reserve=600
 idle(mode~="holstered" and mode~="stowed_z")
 if mode=="empty" then s.reserve=10 end
+local faults=0
+local function interrupted() faults=faults+1;error("presentation interrupted") end
+if mode=="maintain_error" then mod.glaive_fx.maintain=interrupted end
+if mode=="audio_check_error" then ba.is_ready=interrupted end
+if mode=="audio_play_error" then ba.trigger=interrupted end
 if mode=="reject" or mode=="no_pose" then layerObj.reject=true end
 local attempts=0
 if mode=="submit_error" or mode=="spiral_submit_error" then
@@ -161,7 +167,13 @@ if not silent and not late and not bad then
     assert(cues.opens==1 and #soundMock.plays==2,ba.stats.error or tostring(cues.opens))
     arm_audio(1,false)
 else assert(#soundMock.plays==0 and unsafe==0) end
-if mode=="hook_fail" or mode=="no_method" then
+if mode=="maintain_error" or audio_failure then
+    local report=mod.stats.bracer
+    assert(faults==1 and report.degraded and not mod.stats.player.blocked)
+    if audio_failure then assert(cues.audio_error and report.audio_owner=="off" and report.effect_owner=="shared")
+    else assert(cues.visual_error and report.effect_owner=="off" and report.audio_owner=="shared") end
+end
+if mode=="hook_fail" or mode=="no_method" or mode=="maintain_error" then
     assert(cues.visual_error and not hooks["app.cHunterEffect::update"] and fx.requests==0)
 elseif mode=="manual_yield" or mode=="claim" or mode=="model_off" or mode=="owns_effect" then
     assert(count==0 and fx.requests==0 and not cues.visual_error)
