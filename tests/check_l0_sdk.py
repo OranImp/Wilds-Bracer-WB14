@@ -6,6 +6,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from bench.sdk_status import FORMAT
 from bench.existing import literals, runtime, lua51, lua54
 import build
 
@@ -16,7 +17,7 @@ def run():
     entry = "reframework/autorun/wb14_l0_native2.lua"
     with tempfile.TemporaryDirectory() as temp:
         target = build.build_l0(Path(temp))
-        assert build.L0_SDK_VERSION == build.L0_VERSION == "2.0.0-rc.4"
+        assert build.L0_SDK_VERSION == build.L0_VERSION == FORMAT
         assert target.name == f"WB14-L0-SDK-{build.L0_SDK_VERSION}.zip"
         package = target.read_bytes()
         assert package == build.build_l0(Path(temp)).read_bytes()

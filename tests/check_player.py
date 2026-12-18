@@ -10,6 +10,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from bench.sdk_status import FORMAT
 from bench.existing import literals, lua51, lua54, runtime
 from tools import build_player as player
 from tools import build_cb07 as cb
@@ -153,7 +154,7 @@ def replay(lib, host, engine):
 def player_cases(lib, host, engine):
     total = 0
     for first in (3, 9, 10):
-        case(lib, host, engine, first, "settings", read("menu"), BOOT)
+        case(lib, host, engine, first, "settings", read("menu"), BOOT, expected_version=FORMAT)
         case(lib, host, engine, first, "preferences", read("preferences"), BOOT, """
             local prefsFile="wb14_native2_animation.json"
             local loads,writes=0,0

@@ -11,6 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from bench import wb
+from bench.sdk_status import FORMAT
 
 RC3, RC4, FINAL = "2.0.0-rc.3", "2.0.0-rc.4", "2.0.0"
 LEGACY = ("2.0.0-alpha.2", "2.0.0-rc.2")
@@ -20,8 +21,8 @@ def checkout(root, target):
     # Keep both targets in their own modules; no edits to the live version.
     root.mkdir()
     source = wb.read(ROOT/"build.py")
-    assert source.count(f'L0_VERSION = "{RC4}"') == 1
-    (root/"build.py").write_text(source.replace(f'L0_VERSION = "{RC4}"',
+    assert FORMAT in (RC4, FINAL) and source.count(f'L0_VERSION = "{FORMAT}"') == 1
+    (root/"build.py").write_text(source.replace(f'L0_VERSION = "{FORMAT}"',
                                                 f'L0_VERSION = "{target}"'), encoding="utf8")
     shutil.copytree(ROOT/"src", root/"src", ignore=shutil.ignore_patterns("engines"))
     (root/"tools").mkdir()
@@ -35,7 +36,7 @@ def check(folder):
     key = "wp02"
     original = ROOT/"src/native2/weapons/wp02.json"
     meta = json.loads(original.read_bytes())
-    assert meta["sdk"] == RC4 and meta["diagnostics"] == "wp02_diagnostics.lua"
+    assert meta["sdk"] == FORMAT and meta["diagnostics"] == "wp02_diagnostics.lua"
 
     def path(build):
         return build.SRC_DIR/"native2/weapons/wp02.json"
@@ -106,7 +107,7 @@ def check(folder):
     reject(candidate, fixture(FINAL, True), "Only ")
     # Rehearse both packages with the real dual blades manifest and modules.
     for build in (candidate, release):
-        migrate(build, original.read_bytes().replace(RC4.encode(), RC3.encode()), RC3)
+        migrate(build, original.read_bytes().replace(FORMAT.encode(), RC3.encode()), RC3)
         assert build.l0_observers()[key] == {**meta, "sdk": build.L0_SDK_VERSION}
         for trace in (False, True):
             package = build.build_l0(build.DIST_DIR, trace_entry=trace)
