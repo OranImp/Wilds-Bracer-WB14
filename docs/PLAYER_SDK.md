@@ -1,6 +1,8 @@
-# L0 玩家 SDK 2.0.0-rc.4
+# L0 玩家 SDK 2.0.0-rc.5
 
 此接口用于随玩家宿主编译并通过评审的武器。新武器先用[只读观察器](../bench/CONTRACT.md)收集证据。玩家版与观察包使用不同入口，不互相加载。Lua 代码需要独立审查，构建器的静态检查无法隔离不可信代码。
+
+rc.5 的[底座接入说明](L0_FOUNDATION.md)列出源码注册、可选素材、护腕控制权、故障恢复与实机验收要求。
 
 ## 先看现有接入
 
@@ -111,6 +113,7 @@ end
 ```powershell
 python -B tests/check_weapon_sdk.py
 python -B tests/check_player.py
+python -B tests/check_foundation.py
 python -B bench/kit.py audit
 ```
 

@@ -1,8 +1,8 @@
-# WB14 L0 2.0.0-rc.4
+# WB14 L0 2.0.0-rc.5
 
 WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽位用于分工。太刀、盾斧和操虫棍各有实机验证记录，双刀已接入二代观察包并完成离线验证。
 
-**rc.4 是本地开发候选，尚未实机验收。下方下载和助手 1.0.1 仍对应 rc.3-hotfix.1。** 请勿混用两版脚本。本轮新增 [SDK 升级和 2.x 兼容检查](bench/CONTRACT.md#2x-兼容承诺)。保留 [PR #8 的双刀诊断](docs/SDK_COMPLETION.md#复核-pr-8)。没有原生增幅字段时仍能观察输入与动作。盾斧和操虫棍的付费动作接入[玩家 SDK](docs/PLAYER_SDK.md)，由原武器确认进入并使用原账本结算。
+**rc.5 是本地开发候选，尚未实机验收。下方下载和助手 1.0.1 仍对应 rc.3-hotfix.1。** 请勿混用两版脚本。本轮接通[受信武器注册、护腕表现和资源回收](docs/L0_FOUNDATION.md)，延续 [SDK 升级和 2.x 兼容检查](bench/CONTRACT.md#2x-兼容承诺)。保留 [PR #8 的双刀诊断](docs/SDK_COMPLETION.md#复核-pr-8)。没有原生增幅字段时仍能观察输入与动作。盾斧和操虫棍的付费动作接入[玩家 SDK](docs/PLAYER_SDK.md)，由原武器确认进入并使用原账本结算。
 
 **玩家下载**　[Windows 安装与卸载助手（含 rc.3-hotfix.1 玩家包）](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/WB14-Setup-2.0.0-rc.3-hotfix.1-win-x64.zip) · [校验值](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/SHA256SUMS-hotfix.1.txt) · [使用说明](docs/INSTALLER.md) · [手动安装包与发布说明](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.3)
 
@@ -12,7 +12,7 @@ WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽�
 
 [开发指南](bench/GUIDE.md) · [接口](bench/CONTRACT.md) · [武器登记](docs/registry/weapons.csv) · [贡献说明](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-**后续武器从最新 [`main`](https://github.com/OranImp/Wilds-Bracer-WB14/tree/main) 派生功能分支，向 `main` 提交草稿 PR。** 记录基线提交，使用同一检出的生成器和[观察 SDK](docs/L0_SDK.md)，清单版本以当前检出的 `L0_SDK_VERSION` 为准。已有 alpha.2、rc.2 或 rc.3 插件按[迁移步骤](bench/GUIDE.md#迁移已有观察器)更新。
+**后续武器从最新 [`main`](https://github.com/OranImp/Wilds-Bracer-WB14/tree/main) 派生功能分支，向 `main` 提交草稿 PR。** 记录基线提交，使用同一检出的生成器和[观察 SDK](docs/L0_SDK.md)，清单版本以当前检出的 `L0_SDK_VERSION` 为准。已有 alpha.2、rc.2、rc.3 或 rc.4 插件按[迁移步骤](bench/GUIDE.md#迁移已有观察器)更新。
 
 | 用途 | 构建命令 | 内容 |
 |---|---|---|
@@ -22,7 +22,7 @@ WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽�
 
 以上产物使用相同版本号，分开构建，一次只装其中一个。新增观察器不会自动进入玩家版。用 `python -B bench/wb.py inspect` 查看各武器的观察模块、归属和玩家路线。
 
-## [玩家版 2.0.0-rc.4](docs/L0_PLAYER.md)
+## [玩家版 2.0.0-rc.5](docs/L0_PLAYER.md)
 
 保留完整 Ascendance Long Sword 1.15。盾斧和操虫棍各自处理动作、扣费和回充，L0 负责输入、切换、通用护腕与新版 GUI025000。**闪避延迟默认关闭，太刀仍在可选范围内。** 需要时按 F9，在按键页选择“操虫棍和太刀”或“所有已接入武器”。旧配置不会自动开启该延迟。
 
@@ -38,8 +38,8 @@ WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽�
 
 | 路径 | 作用 | 限制 |
 |---|---|---|
-| [玩家版 2.0.0-rc.4](docs/L0_PLAYER.md) | 三把武器共用一个宿主。盾斧和虫棍区分直接增幅与拔刀出招，太刀保留 1.15。 | 需要完整 1.15 和匹配的本地资源。收刀 Z 修复、虫棍音画和跨武器实战仍待实机验收。 |
-| [L0 观察 SDK 2.0.0-rc.4](docs/L0_SDK.md) | 观察本地猎人、武器切换、输入、原生储备、增幅序号和 GUI025000 状态。提供护腕动画来源选择接口。 | 独立观察包不执行战斗动作。缺少已验证的原生请求入口时返回 `unavailable`。 |
+| [玩家版 2.0.0-rc.5](docs/L0_PLAYER.md) | 三把武器共用一个宿主。盾斧和虫棍区分直接增幅与拔刀出招，太刀保留 1.15。 | 需要完整 1.15 和匹配的本地资源。收刀 Z 修复、虫棍音画和跨武器实战仍待实机验收。 |
+| [L0 观察 SDK 2.0.0-rc.5](docs/L0_SDK.md) | 观察本地猎人、武器切换、输入、原生储备、增幅序号和 GUI025000 状态。提供护腕动画来源选择接口。 | 独立观察包不执行战斗动作。缺少已验证的原生请求入口时返回 `unavailable`。 |
 | [盾斧 CB07 兼容候选](docs/CB07.md) | 在固定 HUD02 基线上保留武器引擎，处理 G 重开动作、新版计时与储备显示，以及直接进场时的前臂特效。 | 直接以盾斧进场已确认特效可见。实测为收刀 G 首开、拔刀 Z 重开，拔刀 G 重开仅通过离线测试。完整构建需要指定的 HUD02 输入包。 |
 | [双刀 wp02](docs/wp02.md) | 原观察器只在可信的增幅区间内记录裂空回避第一段候选。独立诊断可记录普通鬼人闪身和按键前后帧。 | 未接入玩家版。普通动作、同名进入和音画都不能证明增幅成功。 |
 | [历史兼容回归](bench/EXISTING.md) | 单独检查既有盾斧和操虫棍逻辑。 | 仅用于维护。新插件使用二代清单。 |
@@ -65,7 +65,7 @@ python -B bench/selftest.py --l0
 python -B build.py --l0-sdk
 ```
 
-以上命令生成观察包 `dist/WB14-L0-SDK-2.0.0-rc.4.zip` 并运行本地模拟。持有指定 HUD02 和原作者 1.15 包时，在同一目录构建玩家版。
+以上命令生成观察包 `dist/WB14-L0-SDK-2.0.0-rc.5.zip` 并运行本地模拟。持有指定 HUD02 和原作者 1.15 包时，在同一目录构建玩家版。
 
 ```powershell
 python -B tests/check_player.py --hud02 WB14-L0-115-HUD02.zip --ascendance Ascendance_Long_Sword_v1.15_FMM.zip

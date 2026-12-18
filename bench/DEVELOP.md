@@ -6,8 +6,8 @@
 
 | 场景 | 入口与版本 |
 |---|---|
-| 新增武器 | `build.py --l0-sdk` 生成 `dist/WB14-L0-SDK-2.0.0-rc.4.zip`。`L0_SDK_VERSION` 与 `L0_VERSION` 同源，运行时 `mod.SDK_VERSION` 和清单必须精确匹配。 |
-| 迁移 alpha.2、rc.2 或 rc.3 | `bench/wb.py migrate wpNN --dry-run` 预览。去掉预览参数写清单，再运行 `check wpNN` 和 `audit`。详见[迁移步骤](GUIDE.md#迁移已有观察器)。 |
+| 新增武器 | `build.py --l0-sdk` 生成 `dist/WB14-L0-SDK-2.0.0-rc.5.zip`。`L0_SDK_VERSION` 与 `L0_VERSION` 同源，运行时 `mod.SDK_VERSION` 和清单必须精确匹配。 |
+| 迁移 alpha.2、rc.2、rc.3 或 rc.4 | `bench/wb.py migrate wpNN --dry-run` 预览。去掉预览参数写清单，再运行 `check wpNN` 和 `audit`。详见[迁移步骤](GUIDE.md#迁移已有观察器)。 |
 | 双刀 wp02 | `bench/wb.py check wp02` 运行[裂空回避候选](../docs/wp02.md)的打包入口检查。使用观察 SDK，读取新版 GUI025000 模式。 |
 | 无提供方诊断 | `bench/wb.py inspect wp02` 查看接入。`tests/check_sdk_diagnostics.py` 验证输入、帧序列、回退和[PR #8 复核](../docs/SDK_COMPLETION.md)。 |
 | 受信动作和付款 | 先查[玩家 SDK](../docs/PLAYER_SDK.md)，再运行 `tests/check_weapon_sdk.py`。观察清单不能声明战斗权限。 |
