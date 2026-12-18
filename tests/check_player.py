@@ -197,7 +197,7 @@ def player_cases(lib, host, engine):
         total += 1
     for mode in ("layer_bounds lost_layer lost_body no_sdk no_master other override duplicate carry reset hit stale_gui "
                  "stale_instance wrong_gui bad_view hud_only catalog_guard nan status bank_shrink bank_resize "
-                 "bank_dead bank_recovered fresh_report").split():
+                 "bank_dead bank_recovered bank_setup bank_write bank_foreign bank_rollback fresh_report").split():
         case(lib, host, engine, 10, mode, read("safety"))
         total += 1
     print("PASS", runtime(lib).lua_implementation, total, "player cases", "packaged engine" if engine else "host bridge")

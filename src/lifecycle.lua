@@ -101,6 +101,8 @@ return function(mod)
             clean("motion.stop",mod.motion_player.stop,"shutdown",false)
             clean("motion.detach",mod.motion_banks.detach_all)
             clean("hotkey.cancel",mod.hotkey.cancel)
+            local release=mod.stats.resources.last_release
+            if release and player.blocked then release.complete=false end
             mod.cache={};mod.boost.carry=nil
             if _G[mod.GLOBAL_KEY]==mod then _G[mod.GLOBAL_KEY]=nil end
             if _G.WildsBracer_Instances and _G.WildsBracer_Instances[mod.GLOBAL_KEY]==mod then

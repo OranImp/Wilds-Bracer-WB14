@@ -42,8 +42,10 @@ do
         mod.weapons[p.wp_type]=p
         if p.install then
             local ok,err=pcall(p.install,mod)
-            p._installed=ok and not p.load_failed
-            if not ok then mod.fail("install."..p.id,err) end
+            p._installed=ok and err~=false and not p.load_failed
+            if not p._installed and not p.load_failed then
+                mod.fail("install."..p.id,ok and "installation refused" or err)
+            end
         end
     end
     local function matches(h)
@@ -137,6 +139,7 @@ do
             cleanup("detach."..prev.id,mod.motion_banks.detach_owner,prev.id)
         end
         mod.active_plugin=nil
+        mod.bracer_report(0,nil)
         cleanup("boost.clear",mod.boost.on_weapon_clear,reason)
         cleanup("hud.clear",mod.native_hud.on_weapon_switch)
         cleanup("audio.clear",mod.boost_audio.on_weapon_switch)
@@ -268,7 +271,7 @@ do
                     stats.starting=true
                     local ok,err=pcall(plugin.on_activate,mod)
                     stats.starting=false
-                    if not ok or err==false then
+                    if not ok or err==false or stats.blocked then
                         mod.fail("activate."..plugin.id,ok and "activation rejected" or err)
                         abort(pm,p,h,"activation_failed")
                         -- A complete rollback permits a verified different

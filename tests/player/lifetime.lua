@@ -3,6 +3,7 @@ local stats=mod.stats.player
 local p=mod.weapons[10]
 local function unloaded()
     assert(not mod.alive and not mod.active_plugin and not mod.cache.hunter)
+    assert(mod.stats.bracer.profile=="idle" and not mod.stats.bracer.weapon)
     assert(not mod.native_hud.instance and not mod.stats.weapon_sdk.pending)
     assert(not next(mod.motion_banks.parts) and not next(mod.motion_banks.res_cache))
     assert(not next(mod.boost_audio.active) and not next(mod.boost_audio.banks))
@@ -39,6 +40,7 @@ elseif mode=="shutdown_failure" then
     mod.vfx_sfx.reset=function() error("interrupted shutdown") end
     mod.shutdown()
     assert(stats.blocked=="effects.reset" and stats.recovery=="reload")
+    assert(not mod.stats.resources.last_release.complete)
     unloaded()
 elseif mode=="refused" or mode=="controller" or mode=="bank" then
     if mode=="refused" then

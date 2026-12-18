@@ -67,6 +67,7 @@ def synthetic(root, hud, asc):
     entry.write_text("""
 do
     local p={id="@ID@",wp_type=@SLOT@,name="fixture",bracer_animation=false}
+    function p.install() if test_install_reject then return false end end
     function p.on_boost_start() p.starts=(p.starts or 0)+1 end
     function p.on_boost_end() p.finishes=(p.finishes or 0)+1 end
     function p.owns_receipt(token) return p.token==token end
@@ -123,6 +124,21 @@ end
             print("PASS disposable player ZIP includes extra assets and excludes incomplete HUD02 update")
         for lib in (lua51, lua54):
             exercise(lib, host, root)
+            h.case(lib, host, None, 10, "binding_refused", """
+                local p=mod.weapons[test_slot]
+                assert(p._installed==false and mod.stats.errors==1)
+                wpType=test_slot;tick(8,.016)
+                assert(not mod.active_plugin and not mod.weapon_sdk.current(p.id) and not p.starts)
+                wpType=10;tick(3,.016)
+                assert(mod.active_plugin==mod.weapons[10] and mod.stats.errors==1)
+            """, BOOT, test_slot=number, test_install_reject=True)
+            h.case(lib, host, None, 10, "undeclared_animation", """
+                mod.weapons[test_slot].bracer_animation=nil
+                switch(test_slot)
+                b.state.reserve=240
+                assert(b.activate("test"));tick(4,.016)
+                assert(mod.stats.native2.animation.effective=="weapon" and mod.stats.arm_motion.plays==0)
+            """, BOOT, test_slot=number)
             setup, sep, _ = h.cue_fixture().partition("local request,requested=")
             assert sep
             setup = setup.replace("mod.weapons[10],b.state", "mod.weapons[test_slot],b.state")

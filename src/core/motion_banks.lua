@@ -35,6 +35,26 @@ return function(mod)
         return holder
     end
 
+    -- A setter can mutate the array and still throw. Only undo a verified
+    -- append of our exact object, never a foreign or unidentifiable slot.
+    local function append(part,n)
+        local m,d=part.motion,part.dynamic
+        assert(count(m)==n,"Motion bank changed before attach")
+        assert(m:call("setDynamicMotionBankCount",n+1)~=false and count(m)==n+1,"Motion bank resize refused")
+        assert(m:call("setDynamicMotionBank",n,d)~=false and count(m)==n+1
+            and mod.live(d) and mod.same(m:call("getDynamicMotionBank",n),d),"Unconfirmed motion bank attachment")
+        assert(m:call("setupMotionBank")~=false,"Motion bank setup refused")
+    end
+    local function rollback(part,n)
+        local m=part.motion
+        local size=count(m)
+        if size==n then return true end
+        if size~=n+1 or not mod.live(part.dynamic) then return false end
+        if pool.detach(part)==false or count(m)~=n then return false end
+        st.rolled_back=(st.rolled_back or 0)+1
+        return true
+    end
+
     function pool.attach(motion,familyKey,bankPath,knownIds,ownerTag)
         local path=assert(normalize(bankPath),"Invalid bank path")
         local n=count(motion)
@@ -61,7 +81,8 @@ return function(mod)
                 found.dynamic:call("set_MotionBank",holder)
                 st.rebound=st.rebound+1
             end
-            motion:call("setupMotionBank")
+            local ready=motion:call("setupMotionBank")
+            if mod.bracer_profiles then assert(ready~=false,"Motion bank setup refused") end
             st.recovered=st.recovered+1
         else
             if knownIds then
@@ -75,17 +96,26 @@ return function(mod)
             end
             assert(n<64,"Dynamic motion bank capacity (64) reached")
             local d=assert(sdk.create_instance("via.motion.DynamicMotionBank")):add_ref()
-            d:call("set_MotionBank",holder)
-            if mod.live then assert(count(motion)==n,"Motion bank changed before attach") end
-            motion:call("setDynamicMotionBankCount",n+1)
-            if mod.live then assert(count(motion)==n+1,"Motion bank resize refused") end
-            motion:call("setDynamicMotionBank",n,d)
-            if mod.live then
-                assert(count(motion)==n+1 and mod.same(motion:call("getDynamicMotionBank",n),d),
-                    "Unconfirmed motion bank attachment")
-            end
+            local bound=d:call("set_MotionBank",holder)
             found={motion=motion,slot=n,dynamic=d,path=path,family=familyKey,owner=ownerTag,owned=true}
-            motion:call("setupMotionBank")
+            if mod.bracer_profiles then
+                assert(bound~=false and mod.live(d) and count(motion)==n,"Motion bank changed before attach")
+                local ok,err=pcall(append,found,n)
+                if not ok then
+                    mod.cleanup_player("motion.rollback",rollback,found,n)
+                    error(err)
+                end
+            else
+                if mod.live then assert(count(motion)==n,"Motion bank changed before attach") end
+                motion:call("setDynamicMotionBankCount",n+1)
+                if mod.live then assert(count(motion)==n+1,"Motion bank resize refused") end
+                motion:call("setDynamicMotionBank",n,d)
+                if mod.live then
+                    assert(count(motion)==n+1 and mod.same(motion:call("getDynamicMotionBank",n),d),
+                        "Unconfirmed motion bank attachment")
+                end
+                motion:call("setupMotionBank")
+            end
             st.attached=st.attached+1
         end
         local key=(ownerTag or "default")..":"..familyKey

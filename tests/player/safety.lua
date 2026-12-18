@@ -124,6 +124,42 @@ elseif mode=="status" then
     mod.save_status(true);assert(mod.status_dirty)
     tick(20,.04);assert(calls==1)
     tick(21,.08);assert(calls==2 and not mod.status_dirty)
+elseif mode=="bank_setup" or mode=="bank_write" or mode=="bank_foreign" or mode=="bank_rollback" then
+    local pool=mod.motion_banks
+    local size,slot,shrink,setup=0,nil,0,0
+    local other={get_address=function() return 839102 end}
+    local fake={call=function(_,k,i,o)
+        if k=="getDynamicMotionBankCount" then return size
+        elseif k=="getDynamicMotionBank" then
+            assert(i==0 and size==1)
+            return slot
+        elseif k=="setDynamicMotionBankCount" then
+            if i==0 then
+                assert(size==1 and slot~=other)
+                shrink=shrink+1
+                if mode=="bank_rollback" then return false end
+            end
+            size=i
+        elseif k=="setDynamicMotionBank" then
+            assert(i==0 and size==1)
+            slot=o
+            if mode=="bank_write" then error("write raised after mutation") end
+            if mode=="bank_foreign" then slot=other;return false end
+        elseif k=="setupMotionBank" then
+            setup=setup+1
+            if size==1 then return false end
+        else error(k) end
+    end}
+    local ok=pcall(pool.attach,fake,"test","wb_boost/wp10/wb10_ex.motbank",{},"mock")
+    assert(not ok and not pool.parts["mock:test"])
+    if mode=="bank_foreign" or mode=="bank_rollback" then
+        assert(mod.stats.player.blocked=="motion.rollback" and mod.stats.player.recovery=="reload")
+        assert(size==1 and shrink==(mode=="bank_foreign" and 0 or 1))
+        tick(1,.016);disabled()
+    else
+        assert(size==0 and shrink==1 and setup==(mode=="bank_write" and 1 or 2))
+        assert(mod.stats.motion_banks.rolled_back==1 and not mod.stats.player.blocked)
+    end
 elseif mode=="bank_shrink" or mode=="bank_resize" or mode=="bank_dead" or mode=="bank_recovered" then
     local pool=mod.motion_banks
     local accesses,writes=0,0

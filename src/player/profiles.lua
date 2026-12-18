@@ -39,7 +39,7 @@ do
     local info={profile="idle"}
     mod.stats.bracer=info
     function mod.bracer_report(now,s)
-        local id=s and s.weapon_id
+        local id=s and mod.active_plugin and mod.active_plugin.id==s.weapon_id and s.weapon_id or nil
         if info.weapon~=id then
             local profile=profiles[id]
             info={profile=profile and profile.owner or "idle",weapon=id,

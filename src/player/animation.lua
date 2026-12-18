@@ -77,7 +77,10 @@ do
         end
     })
     local function own(p)
-        return p.bracer_animation or (p.engine and p.engine.bracer_animation) or false
+        if p.bracer_animation~=nil then return p.bracer_animation end
+        if p.engine and p.engine.bracer_animation~=nil then return p.engine.bracer_animation end
+        -- Only these two audited adapters predate the capability flag.
+        return p.id~="wp09" and p.id~="wp10"
     end
     local function register(p)
         if not p or p.external_hud then return end
