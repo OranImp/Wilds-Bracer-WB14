@@ -9,7 +9,7 @@ import tomllib
 import zipfile
 
 import check_player as h
-from tools import build_player as p, player_shared as shared
+from tools import build_player as p, player_shared as shared, player_sparks
 
 SDK = h.read("standalone_sdk")
 BOOT = h.BOOT.replace("not mod.weapons[3].engine",
@@ -17,7 +17,8 @@ BOOT = h.BOOT.replace("not mod.weapons[3].engine",
 assert BOOT != h.BOOT
 ONE_PRESS = ("tap_ready tap_idle tap_stop tap_moving tap_dash tap_axe tap_sample tap_poll_only "
              "tap_interrupted tap_refused wrong_motion retry_run retry_dodge retry_refused retry_timeout").split()
-CONTEXT = ["ctx_direct", "ctx_holder", "ctx_next", "ctx_declined"]
+CONTEXT = ("ctx_direct ctx_holder ctx_next ctx_declined via_large via_small via_direct via_absent via_foreign "
+           "via_switched via_bad_holder via_bad_context via_error via_retarget via_tag_only").split()
 MODES = ("missing refused inactive natural limit full duplicate regrow_offscreen timeout ending hud hit weak small sensor other_hit "
          "animal shell bad_damage sensor_contact contact_swap invalid_then_valid no_category missing_holder missing_basic wrong_basic reflect_error stale_target bad_attack "
          "foreign no_key no_context tent pause healed wrong_index disabled no_master failed_read other_provider "
@@ -47,10 +48,13 @@ def reference(path):
             if (lo, hi) == (3944914979, 1738533523) and n == raw == 5781 and not flags & 15)
     epv = pak[off:off+5781]
     assert sha(epv) == "eb746d29c4b278feb8078842064413dfe38f5b5cf9c2a52266bddd7779b5a82f"
-    for pos in (2352, 4288):
+    spark, = (pak[at:at+n] for lo, hi, at, n, raw, flags, _ in struct.iter_unpack("<IIQQQQQ", pak[16:16+116*48])
+              if (lo, hi) == (3413905942, 1217205289) and n == raw == 23874 and not flags & 15)
+    assert sha(spark) == player_sparks.SOURCE_SHA
+    for pos in (1720, 2352, 4288):
         assert epv[pos:pos+12] == "ColorB".encode("utf-16le")
         assert struct.unpack_from("<I", epv, pos+36) == (0xFFFF0000,)
-    print("PASS 1.15 EPV ColorB, 001 loop and 020 burst")
+    print("PASS 1.15 original 000 spark source, 000/001/020 EPV ColorB")
 
     def settings(size, digest):
         data, = (pak[off:off+n] for _, _, off, n, raw, flags, _ in struct.iter_unpack("<IIQQQQQ", pak[16:16+116*48])
@@ -83,6 +87,53 @@ def reference(path):
     assert pos == len(rows)
     print("PASS original 1.15 only, 32 protected files, 16 settings and 138 attack coefficients")
     return protected
+
+
+def check_sparks(files):
+    """Parse the packed resources independently. Never accept a mixed node tree."""
+    expected = {"001": (b"P_spark1", b"P_spark2"), "020": (b"P_spark_IMP",)}
+    keys = {b"Root": 0xfdb0c0b3, b"P_spark1": 0x270a5f41,
+            b"P_spark2": 0x1e1b8919, b"P_spark_IMP": 0xb602b884}
+    names = {path for path in files if path.startswith("natives/stm/w14/") and ".efx." in path}
+    assert names == set(shared.SPARK_FILES.values()) and set(shared.SPARK_FILES) == set(expected)
+    for ident, particles in expected.items():
+        data = files[shared.SPARK_FILES[ident]]
+        assert data.count(b"efxr") == 1
+        count, size = struct.unpack_from("<II", data, 8)
+        assert data[:8] == b"efxr\x01\0\0\0" and count == len(particles)+1
+        assert struct.unpack_from("<8I", data, 16) == (0, 0, 2, 0, 0, 0, len(particles), 0)
+        start = 48 + size
+        assert data[90:start].split(b"\0") == [b"Root", *particles, b""]
+        for i, word in enumerate(("ColorA", "ColorB")):
+            assert data[48+21*i:69+21*i] == (word+"\0").encode() + (word+"\0").encode("utf-16le")
+            assert data[start+24*i+12:start+24*i+16] == b"\0\0\xff\xff"
+        end = start + 48 + len(particles)*2
+        assert data[start+48:end] == b"\xff\xff"*len(particles)
+        for name in (b"Root", *particles):
+            _, key, depth, components = struct.unpack_from("<4I", data, end)
+            assert key == keys[name] and depth == (1 if name == b"Root" else 2)
+            end += 16
+            tags = [134, 215] if depth == 1 else [3, 10, 15, 17, 34, 90, 94, 96, 105, 107, 127, 143, 242, 243]
+            if name == b"P_spark_IMP":
+                tags.insert(4, 22)
+            assert components == len(tags)
+            for expected_tag in tags:
+                tag, length = struct.unpack_from("<II", data, end)
+                assert tag == expected_tag and 0 < length <= len(data)-end-8
+                raw = data[end+8:end+8+length]
+                if tag == 15:
+                    assert length == 75 and raw[69:] == b"\x02\0\0\0\0\0"
+                if tag == 96:
+                    assert ("Art/VFX/UVS/Common/11_cm_spark_000.uvs\0").encode("utf-16le") in raw
+                if tag == 242:
+                    assert raw[8:11] == raw[28:31] == b"\0\0\xff"
+                end += 8 + length
+        assert sha(data[end:]) == "14861175f03c883ec2d3c8040a9c8bd4accd61ce4087d2c7796f1c8b15ce0fb0"
+        for word in ("via.effect.script", "app.Effect", "smk", "smoke", "flame", "CamShake",
+                     "Filter", "Chroma", "Blur", "parts_", "trail", "VNS_", "lens", "glow"):
+            assert word.lower().encode() not in data.lower()
+            assert word.lower().encode("utf-16le") not in data.lower()
+    print("PASS 2 private particle trees, 3 sparks only, no model joints, camera, lighting, smoke or nested actions")
 
 
 def artifacts(folder, protected):
@@ -120,7 +171,9 @@ def artifacts(folder, protected):
             assert path.encode("utf-16le") not in data
             assert data.count(shared.private(path).encode("utf-16le")) == (1 if source else 2)
     host, engine = (files[n].decode() for n in (p.MAIN, p.ENGINE))
-    assert host.count(p.source(p.NATIVE)) == 1 and shared.FX not in host and shared.private(shared.FX) in host
+    assert host.count(p.source(p.NATIVE)) == 1 and shared.FX not in host and shared.private(shared.FX) not in host
+    assert host.count(shared.SPARK_URI) == 1
+    check_sparks(files)
     assert "cb_boost_scar" not in engine and "function rewards.scar_before" not in engine
     assert "app.mcEnemyScarManager" in host and "app.mcEnemyScarManager" not in engine
     assert p.STANDALONE_BUILD in host and p.STANDALONE_BUILD in engine
@@ -241,7 +294,7 @@ end
 """ + block)
     modes = ("body canonical copy claimed engine other disabled missing_joint missing_cog bad_joint tent "
              "dead slot list foreign path timeout swapped loading substitute wrong_type dead_holder "
-             "wrong_build wrong_type_provider stale_serial pause unpaid late no_receipt expire swap toggle shrink").split()
+             "wrong_build stale_efx wrong_type_provider stale_serial pause unpaid late no_receipt expire swap toggle shrink").split()
     for mode in modes:
         lua = h.runtime(h.lua54)
         lua.globals().scenario = mode
@@ -256,12 +309,12 @@ end
     mod.stats.player={generation=1}
     function mod.bracer_source() return "provider" end
 """ + block)
-    for mode in ("body", "native", "takeover", "arm", "foreign", "expire"):
+    for mode in ("body", "native", "takeover", "arm", "foreign", "expire", "stale_efx"):
         lua = h.runtime(h.lua54)
         lua.globals().scenario = mode
         lua.globals().expect_wb14_blue = True
         lua.execute(present, name="@provider/cb_effect.lua")
-    print("PASS 6 provider-present CB blue forearm and ownership cases")
+    print("PASS 7 provider-present CB sparks, stale effect rejection and ownership cases")
 
 
 def check(donor, template, original, package):

@@ -1,10 +1,12 @@
 """Private WB14 HUD and forearm files from the already authenticated WB14 donor.
 
-This module never opens the Ascendance package. Only fixed-width references to
-the listed assets are redirected. The remaining paths resolve in the base game.
+This module never opens the Ascendance package. Redirect the converted HUD
+references and isolate only the spark particles in the WB14 gauntlet.
 """
 import re
 import struct
+
+from tools import player_sparks
 
 STM = "natives/stm/"
 # The provider descriptor is the exact WB14 prefab exercised on HUD02.
@@ -21,8 +23,12 @@ UVS = "GUI/ui_texture/tex020000/uvs025000.uvs"
 TEXTURES = tuple("GUI/ui_texture/tex020000/tex025000_" + suffix + ".tex"
                  for suffix in ("0_IMLM4", "MM0_IMLM4", "MM2_IMLM4", "MM3_IMLM4"))
 FX = "Art/VFX/EffectEditor/Player/pl_cm/pl_gauntlet/11_pl_gauntlet_"
-INPUTS = {GUI: ".850041", MATERIAL: ".45", UVS: ".8", **dict.fromkeys(TEXTURES, ".241106027"),
-          **{FX + name + ".efx": ".5571972" for name in ("001", "020")}}
+INPUTS = {GUI: ".850041", MATERIAL: ".45", UVS: ".8", **dict.fromkeys(TEXTURES, ".241106027")}
+SPARK_INPUT = STM + FX.lower() + "000.efx.5571972"
+# A new basename prevents a stale, full-screen 001/020 from satisfying a
+# resource request, even if the game still has old resources cached.
+SPARK_URI = "w14/VFX/EffectEditor/Player/pl_cm/pl_gauntlet/wb14_spark_"
+SPARK_FILES = {k: STM + SPARK_URI.lower() + k + ".efx.5571972" for k in player_sparks.GROUPS}
 LINKS = {GUI: (MATERIAL, UVS, *TEXTURES), MATERIAL: (TEXTURES[1],), UVS: (TEXTURES[0],)}
 COMMON = ("GUI/ui000000/ui000200/lib000200.gui", "GUI/ui_material/ui020000/mat020015_0.mdf2",
           "GUI/ui_material/ui990000/mat990001_0.mdf2", "GUI/ui_texture/tex020000/uvs029900.uvs")
@@ -92,15 +98,17 @@ def private_catalog(blob):
 
 
 def resource_names():
-    return {target(k) for k in INPUTS} | {PREFAB_FILE, CATALOG_FILE}
+    return {target(k) for k in INPUTS} | set(SPARK_FILES.values()) | {PREFAB_FILE, CATALOG_FILE}
 
 
 def collect(donor, prefab, lua):
-    """Load exactly nine WB14 assets. Leave both original namespaces alone."""
+    """Build seven HUD assets and two private sparks without overwriting a provider."""
     files = {}
     for path, suffix in INPUTS.items():
         data = donor.read(STM + path.lower() + suffix)
         files[target(path)] = redirect(data, LINKS.get(path, ()))
+    for ident, data in player_sparks.derive(donor.read(SPARK_INPUT)).items():
+        files[SPARK_FILES[ident]] = data
     assert len(files) == 9
     files[PREFAB_FILE] = redirect(prefab, (GUI,), copies=2)
     gui = files[target(GUI)]

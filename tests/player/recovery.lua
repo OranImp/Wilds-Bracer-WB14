@@ -152,11 +152,11 @@ elseif mode=="timeout" or mode=="ending" then
     if mode=="ending" then s.phase="ending" end
     break_wound()
     near(s.reserve,cost+quarter);assert(s.remaining==0 and st.seconds==0)
-elseif mode:match("^ctx_") or mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
+elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
     or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
     or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack"
     or mode=="missing_basic" or mode=="missing_holder" or mode=="reflect_error" or mode=="wrong_basic" then
-    local category=mode=="small" and 1 or 0
+    local category=(mode=="small" or mode=="via_small") and 1 or 0
     local attack=object("app.cAttackParamPl",3020,{_Attack=80,_FixAttack=20,_WeaponType=wpType,_IsSensor=mode=="sensor"})
     local damage=object("app.cDamageParamEm",3021,{IsHitWeakPoint_Parts=false,IsHitWeakPoint_Scar=mode=="weak"})
     basic.Category=category
@@ -194,13 +194,47 @@ elseif mode:match("^ctx_") or mode=="hit" or mode=="weak" or mode=="small" or mo
     local hit=object("app.HitInfo",3024,{["<AttackData>k__BackingField"]=attack,["<DamageData>k__BackingField"]=damage,
         ["<AttackOwner>k__BackingField"]=mode=="other_hit" and object("via.GameObject",3999) or goObj,["<DamageOwner>k__BackingField"]=target,
         ["<AttackIndex>k__BackingField"]=object("idx",3025,{_Index=2})})
+    local lookup_error=({via_absent="component",via_foreign="owner",via_switched="changed",
+        via_bad_holder="holder",via_bad_context="context",via_error="reflection"})[mode]
+    local lookups_via=0
+    if mode:match("^via_") then
+        if mode~="via_direct" then enemy.get_ContextHolder=nil end
+        -- Use the hit's own manager, not the one used by the wound hook.
+        local m=object(scarManager,3050,{get_GameObject=target,get__Context=holder})
+        local other=object("via.GameObject",3051,{get_Tag="Enemy"})
+        target["getComponent(System.Type)"]=function(_,kind)
+            if kind=="app.EnemyCharacter" then
+                if mode=="via_tag_only" then return nil end
+                return enemy
+            end
+            assert(kind==scarManager)
+            lookups_via=lookups_via+1
+            if mode=="via_absent" then return nil end
+            if mode=="via_foreign" then m.get_GameObject=other end
+            if mode=="via_switched" or mode=="via_retarget" then
+                m.get_GameObject=target
+                hit["<DamageOwner>k__BackingField"]=target
+                function m:get__Context()
+                    if mode=="via_switched" then self.get_GameObject=other
+                    else hit["<DamageOwner>k__BackingField"]=other end
+                    return holder
+                end
+            end
+            if mode=="via_bad_holder" then m.get__Context=object("other",3052,{_Em=em}) end
+            if mode=="via_bad_context" then
+                m.get__Context=object("app.cEnemyContextHolder",3053,{_Em=object("other",3054,{Basic=basic})})
+            end
+            if mode=="via_error" then function m:get__Context() error("missing context") end end
+            return m
+        end
+    end
     if mode=="animal" then basic.Category=2 end
     if mode=="shell" then target.get_Tag="EnemyShell" end
     if mode=="bad_damage" then damage.dead=true end
     if mode=="stale_target" then target.dead=true end
     if mode=="bad_attack" then attack._Attack=0/0 end
     if mode=="sensor_contact" then damage.IsSensorCollision=true end
-    local fallback_reason=({ctx_declined="holder_type",no_category="category",missing_holder="holder",missing_basic="basic",
+    local fallback_reason=lookup_error and "holder" or ({ctx_declined="holder_type",no_category="category",missing_holder="holder",missing_basic="basic",
         wrong_basic="basic",reflect_error="reflection"})[mode]
     if mode=="no_category" then basic.Category=nil end
     if mode=="missing_holder" then enemy.get_ContextHolder=nil end
@@ -220,7 +254,8 @@ elseif mode:match("^ctx_") or mode=="hit" or mode=="weak" or mode=="small" or mo
         end
     end
     local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid"
-        or mode=="ctx_direct" or mode=="ctx_holder" or mode=="ctx_next") and
+        or mode=="ctx_direct" or mode=="ctx_holder" or mode=="ctx_next"
+        or mode=="via_direct" or mode=="via_large" or mode=="via_small") and
         (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (fallback_reason and 1 or 0)
     if mode=="invalid_then_valid" then
         damage.IsSensorCollision=true;strike();strike();damage.IsSensorCollision=false
@@ -228,11 +263,25 @@ elseif mode:match("^ctx_") or mode=="hit" or mode=="weak" or mode=="small" or mo
     end
     strike();near(s.reserve,2*cost+reward)
     if mode=="contact_swap" then wpType=useCB and 9 or 10 end
+    if mode=="via_retarget" then hit["<DamageOwner>k__BackingField"]=target end
     pay();strike();near(s.reserve,cost+reward*(fallback_reason and 2 or 1.2))
     if fallback_reason then
         assert(st.fallbacks==2 and st.last_fallback==fallback_reason)
     elseif reward>0 then assert((st.fallbacks or 0)==0 and st.last_category==category) end
     assert(st.contacts==(reward==0 and 0 or 2))
+    if mode:match("^via_") then
+        assert(st.errors==0 and not st.last_error)
+        if mode=="via_direct" then
+            assert(lookups_via==0 and not st.scar_lookup and st.context_source=="get_ContextHolder")
+        elseif lookup_error then
+            assert(st.scar_lookup==lookup_error and not st.scar_contacts and not st.context_source)
+        elseif mode=="via_retarget" or mode=="via_tag_only" then
+            assert(st.contacts==0 and not st.scar_contacts and not st.fallbacks)
+        else
+            assert(st.scar_contacts==2 and st.context_source=="mcEnemyScarManager.get__Context")
+            assert(st.scar_lookup=="ready" and not st.last_fallback and lookups_via==2)
+        end
+    end
     if mode:match("^ctx_") then
         assert(lookups==1 and st.context_metadata)
         if mode=="ctx_declined" then assert(not st.context_source)

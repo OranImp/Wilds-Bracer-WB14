@@ -51,6 +51,7 @@ local function obj(kind,fields)
             local el=a.item
             if expect_wb14_blue then
                 check(el.owned and el.ColorEnable==true and el.Color and el.Color.rgba==0xFFFF0000)
+                check(el.resource.get_ResourcePath:find("/wb14_spark_",1,true))
             end
             check(not target.dead and el.Owner==target and el.JointName==joint)
             check(joint=="L_ForearmTwist_HJ_02" and target.kind=="via.GameObject")
@@ -86,6 +87,7 @@ function sdk.create_resource(k,path)
     function n:create_holder(t)
         if scenario=="canonical" then path="natives/stm/"..path:lower()..".5571972" end
         if scenario=="wrong_build" then path=path..".6227468" end
+        if scenario=="stale_efx" then path=path:gsub("wb14_spark_", "11_pl_gauntlet_") end
         return obj(t,{get_ResourcePath=scenario=="path" and "other.efx" or path})
     end
     return n
@@ -188,7 +190,7 @@ elseif scenario=="fx_list" or scenario=="fx_slot_set" or scenario=="fx_slot_get"
 elseif scenario=="body" or scenario=="canonical" or scenario=="copy" then
     assert(st.state=="playing" and st.plays==1 and st.bursts==1 and plays==2,st.error or st.state)
     assert(st.loop_asset=="001" and st.burst_asset=="020" and st.verified=="020")
-    if expect_wb14_blue then assert(st.tint_001=="blue" and st.tint_020=="blue") end
+    if expect_wb14_blue then assert(st.preset=="sparks" and st.tint_001=="blue" and st.tint_020=="blue") end
     assert(st.gesture and st.frame==25 and st.copied_holder==(scenario=="copy"))
     now=now+.2
     local old=assert(fx.capture(hunter))
@@ -223,7 +225,7 @@ elseif scenario=="replace" then
 elseif scenario=="foreign" or scenario=="after_swap" then
     assert(plays==1 and kills==(scenario=="foreign" and 0 or 1) and st.state=="fault")
     step(.5);assert(plays==1)
-elseif scenario=="slot" or scenario=="list" or scenario=="path" or scenario=="timeout" or
+elseif scenario=="stale_efx" or scenario=="slot" or scenario=="list" or scenario=="path" or scenario=="timeout" or
     scenario=="substitute" or scenario=="wrong_type" or scenario=="dead_holder" or
     scenario=="wrong_build" or scenario=="shrink" then
     step(2.5);assert(plays==0 and st.state=="fault",st.state)

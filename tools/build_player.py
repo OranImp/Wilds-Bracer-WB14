@@ -17,7 +17,7 @@ from tools import build_cb07 as cb
 from tools import player_font, player_registry, player_shared
 
 PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
-STANDALONE_BUILD = "2.0.0-rc.6-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
+STANDALONE_BUILD = "2.0.0-rc.6-hotfix.3" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -321,7 +321,7 @@ def standalone_module(name, body):
         return cb.edit(body, [(native, selection),
                               (tint, source("player/forearm_blue").rstrip()),
                               ('{id(a),id(tr),id(provider),attachment}', '{owner,id(tr),id(provider),attachment}'),
-                              (player_shared.FX, player_shared.private(player_shared.FX))])
+                              (player_shared.FX, player_shared.SPARK_URI)])
     return body
 
 

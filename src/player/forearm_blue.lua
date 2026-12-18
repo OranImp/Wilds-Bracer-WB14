@@ -1,6 +1,6 @@
-        -- The 1.15 forearm 001 loop and 020 burst use ColorB (RGBA
-        -- 00 00 FF FF). A bare EFX has no EPV color parameters. Apply
-        -- this only to our two new private elements, before dispatch.
+        -- Only the particle-only WB14 resources reach this path. The
+        -- original mixed effects contain camera filters and smoke.
+        st.preset="sparks"
         local colorType=assert(sdk.find_type_definition("via.Color"))
         local blue=ValueType.new(colorType)
         blue:set_field("rgba",0xFFFF0000)

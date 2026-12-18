@@ -96,6 +96,7 @@ do
     -- on all 370 hits. Bind read-only properties of the actual enemy type
     -- once. Retain just the names, never an enemy, method or context.
     local contextType,holderType="app.cEnemyContext","app.cEnemyContextHolder"
+    local manager="app.mcEnemyScarManager"
     local access={}
     -- Never follow target, parent or attacker context properties.
     local local_context={get_EnemyContext=true,get_EmContext=true,get_Context=true,get__Context=true,
@@ -143,12 +144,35 @@ do
         end
         return nil,reason
     end
+    -- On the 29520 capture EnemyCharacter had no usable holder (88/88),
+    -- but the scar hook resolved _Em eight times. Look up that exact
+    -- component on this hit's damage owner only. Never reuse a hook's
+    -- manager, follow parents or hold onto a previous target.
+    local function scar_context(target)
+        local typ=sdk.typeof(manager)
+        local m=typ and call(target,"getComponent(System.Type)",typ)
+        if not live(m) or mod.typename(m)~=manager then return nil,"component" end
+        if not same(call(m,"get_GameObject"),target) then return nil,"owner" end
+        local holder=call(m,"get__Context")
+        if not live(holder) or mod.typename(holder)~=holderType then return nil,"holder" end
+        local ctx=field(holder,"_Em")
+        if not live(ctx) or mod.typename(ctx)~=contextType then return nil,"context" end
+        if not same(call(m,"get_GameObject"),target) then return nil,"changed" end
+        return ctx,"ready"
+    end
     local function category_of(target)
         local typ=sdk.typeof("app.EnemyCharacter")
-        local enemy=typ and call(target,"getComponent(System.Type)",typ)
+        if not typ then return nil,"component_type" end
+        local enemy=call(target,"getComponent(System.Type)",typ)
         if not live(enemy) then return nil,"component" end
         local ctx,reason=read_context(enemy)
-        if not ctx then return nil,reason end
+        if not ctx then
+            local ok,other,result=pcall(scar_context,target)
+            st.scar_lookup=ok and result or "reflection"
+            if not ok or not other then return nil,reason end
+            ctx=other
+            st.context_source="mcEnemyScarManager.get__Context"
+        end
         -- app.cEmModuleBasic.Category is app.EnemyDef.CATEGORY. Damage
         -- part indices and the two culling categories use different enums.
         local basic=field(ctx,"Basic")
@@ -174,7 +198,11 @@ do
         local fixed=field(attack,"_FixAttack")
         if not mod.valid(raw) or raw<0 or (p.hosted and raw<=0) or not mod.valid(fixed) or fixed<0 or raw+fixed<=0
             or field(damage,"IsSensorCollision")==true then return false end
+        st.context_source=nil;st.scar_lookup=nil
         local ok,category,reason=pcall(category_of,target)
+        -- A tag by itself is insufficient if the damage owner's concrete
+        -- enemy component is gone, including a duplicate post-hit callback.
+        if ok and reason=="component" then return false end
         local n
         if not ok or category==nil then
             -- A confirmed enemy hit with an unavailable category retains the
@@ -186,14 +214,18 @@ do
                 *(owner.state.phase=="active" and .2 or 1)*mod.boost.profile().boost_cost/200
         end
         if not mod.valid(n) or n<=0 or not live(hit) or not live(attack) or not live(target) or not live(damage)
+            or not same(field(hit,"<DamageOwner>k__BackingField"),target)
             or current()~=owner or epoch~=mod.stats.player.generation or serial~=owner.state.serial then return false end
         owner.add(n,"hits")
         st.contacts=st.contacts+1
         if not ok or category==nil then
             st.fallbacks=(st.fallbacks or 0)+1
             st.last_fallback=ok and reason or "reflection"
+            st.last_category=nil
         else
+            st.last_fallback=nil
             st.last_category=category
+            if st.scar_lookup=="ready" then st.scar_contacts=(st.scar_contacts or 0)+1 end
         end
         return true
     end
@@ -205,7 +237,6 @@ do
 
     -- Read the same manager transaction as the provider. Only the local
     -- master hunter's completed RAW -> OLD change can issue a wound award.
-    local manager="app.mcEnemyScarManager"
     local method="changeState(System.Int32, app.cEmModuleScar.cScarParts.STATE, app.EnemyScar.CreateInfo, System.Boolean, System.Boolean)"
     local states="app.cEmModuleScar.cScarParts.STATE"
     local raw,old,lookup
