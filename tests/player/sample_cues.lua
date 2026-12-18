@@ -11,7 +11,7 @@ end
 s.reserve=240
 purchase()
 assert(plays==2 and count==1 and #soundMock.plays==2 and p.starts==1 and s.reserve==160)
-assert(fx.weapon==0 and fx.plays==1 and mod.stats.glaive_fx.plays==0)
+assert(fx.weapon==test_slot and fx.plays==1 and mod.stats.glaive_fx.plays==0)
 assert(mod.stats.glaive_cues.starts==0 and mod.stats.bracer_fx.plays==0)
 tick(140,.016)
 purchase()

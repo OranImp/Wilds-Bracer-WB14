@@ -1,19 +1,29 @@
 """Exercise reviewed adapters and a disposable third binding through the real builder."""
+import argparse
+import csv
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
 from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/"tests")]
+import build
+from tools.build_motbank import build_motbank_v4
 import check_player as h
 from bench.existing import lua51, lua54
 from tools import build_player as player, player_registry as registry
 
 
-def synthetic(root):
+# Only extend the mock GUI's owner list inside these isolated test states.
+BOOT = h.BOOT.replace("wpType==10 or wpType==9", "wpType==10 or wpType==9 or wpType==test_slot")
+
+
+def synthetic(root, hud, asc):
     shutil.copytree(ROOT/"docs/registry", root/"docs/registry")
     folder = root/"docs/registry"
     for name in ("src", "tests/player"):
@@ -21,25 +31,42 @@ def synthetic(root):
     (root/"tools").mkdir()
     shutil.copyfile(ROOT/player.NATIVE, root/player.NATIVE)
     slots = folder/"weapons.csv"
-    data = slots.read_text("utf8")
-    assert data.startswith("key,") and "wp00," in data and ",open," in data.splitlines()[1]
-    slots.write_text(data.replace(",open,", ",active,", 1), encoding="utf8")
-    for name, line in (("moves.csv", "wp00,test,,,1,0,,synthetic"),
-                       ("resources.csv", "wp00,motion,1,tests/fixture.motbank.4")):
+    with slots.open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    occupied = registry.BINDINGS.keys() | build.l0_observers().keys()
+    vacant = next(r for r in rows if r["status"]=="open" and r["key"] not in occupied)
+    key = vacant["key"]
+    number = int(key[2:])
+    vacant["status"] = "active"
+    with slots.open("w", encoding="utf8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with (folder/"resources.csv").open(encoding="utf-8-sig", newline="") as f:
+        used = {int(r["id"]) for r in csv.DictReader(f) if r["kind"]=="motion"}
+    bank_id = next(i for i in range(1,len(used)+2) if i not in used)
+    bank = f"natives/stm/wb_boost/{key}/fixture.motbank.4"
+    for name, line in (("moves.csv", f"{key},test,,,{bank_id},0,,synthetic"),
+                       ("resources.csv", f"{key},motion,{bank_id},{bank}")):
         path = folder/name
         path.write_text(path.read_text("utf8").rstrip()+"\n"+line+"\n", encoding="utf8")
     spec = folder/"player_adapters.json"
     data = json.loads(spec.read_bytes())
     route = {"fixture_route": "driver"}
-    data["adapters"].append(dict(id="wp00", routes=route, hud="GUI025000",
+    data["adapters"].append(dict(id=key, routes=route, hud="GUI025000",
         permissions=["observe","request","confirm"], bracer_animation="prefer_weapon",
-        resources=dict(motion=[1], sound=[], effect=[registry.GAUNTLET+n for n in ("001","020")]),
-        evidence=[dict(bank=1,motion=0)]))
+        resources=dict(motion=[bank_id], sound=[], effect=[registry.GAUNTLET+n for n in ("001","020")]),
+        evidence=[dict(bank=bank_id,motion=0)]))
     spec.write_text(json.dumps(data), encoding="utf8")
-    entry = root/"src/weapons/wp00_fixture.lua"
+    directory = root/"src/player/adapters"
+    directory.mkdir(exist_ok=True)
+    entry = directory/f"{key}_fixture.lua"
+    motion = f"natives/stm/wb_boost/{key}/fixture.motlist.992"
+    assets = {bank: build_motbank_v4([(bank_id,f"wb_boost/{key}/fixture.motlist",0)]), motion:b"offline mock only"}
+    digests = {name: hashlib.sha256(data).hexdigest() for name,data in assets.items()}
     entry.write_text("""
 do
-    local p={id="wp00",wp_type=0,name="fixture"}
+    local p={id="@ID@",wp_type=@SLOT@,name="fixture",bracer_animation=false}
     function p.on_boost_start() p.starts=(p.starts or 0)+1 end
     function p.on_boost_end() p.finishes=(p.finishes or 0)+1 end
     function p.owns_receipt(token) return p.token==token end
@@ -47,56 +74,91 @@ do
     p.on_controller_change=p.on_teardown
     mod.register_weapon(p)
 end
-""", encoding="utf8")
-    binding = dict(modules=("weapons/wp00_fixture",), test="binding_sample", owner="test",
+""".replace("@ID@", key).replace("@SLOT@", str(number)), encoding="utf8")
+    binding = dict(modules=(f"player/adapters/{key}_fixture",), test="binding_sample", owner="test", assets=digests,
                    arm="off", audio="shared", effect="shared", hosted=False, cost=80, seconds=17,
                    initial=80, natural=0, combat=0, scar=0)
-    with patch.object(player, "ROOT", root), patch.dict(registry.APPROVED, wp00=route), \
-            patch.dict(registry.BINDINGS, wp00=binding):
+    with patch.object(player, "ROOT", root), patch.dict(registry.APPROVED, {key: route}), \
+            patch.dict(registry.BINDINGS, {key: binding}):
         for invalid in (dict(cost=0), dict(seconds=float("nan")), dict(initial=241),
                         dict(audio="unknown"), dict(test="missing"), dict(hosted=True),
-                        dict(modules=("weapons/wp00_missing",)), dict(modules=binding["modules"]*2)):
+                        dict(modules=(f"player/adapters/{key}_missing",)), dict(modules=binding["modules"]*2),
+                        dict(modules=(f"weapons/{key}_fixture",)), dict(test="binding_wp09")):
             with patch.dict(binding, invalid):
                 try:
                     player.host()
                 except ValueError:
                     continue
                 raise AssertionError(invalid)
+        with patch.object(build, "SRC_DIR", root/"src"):
+            assert "wp02" in build.l0_observers() and key not in build.l0_observers()
+        assert set(registry.extra_assets(root, (), inspect=True)[key]) == set(assets)
+        directory = root/"assets"/key
+        for name,data in assets.items():
+            (directory/name).parent.mkdir(parents=True, exist_ok=True)
+            (directory/name).write_bytes(data)
+        assert registry.extra_assets(root, ()) == assets
+        for conflict, expected in (({motion}, "conflicting"), (set(), "digest")):
+            if not conflict:
+                (directory/bank).write_bytes(b"corrupt")
+            try:
+                registry.extra_assets(root, conflict)
+            except ValueError as exc:
+                assert expected in str(exc)
+            else:
+                raise AssertionError("rejected asset expected")
+        (directory/bank).write_bytes(assets[bank])
         host = player.host().decode()
         assert host.count(entry.read_text("utf8")) == 1
+        if hud:
+            out = player.make(hud, asc, root/"dist")
+            manifest = json.loads((out/player.MANIFEST).read_bytes())
+            assert list(manifest["packages"]) == ["WB14-L0-"+player.VERSION+".zip"]
+            with ZipFile(out/next(iter(manifest["packages"]))) as z:
+                assert z.read(player.MAIN).decode() == host
+                assert all(z.read(n) == data for n,data in assets.items())
+                assert all(hashlib.sha256(z.read(n)).hexdigest() == digest for n,digest in manifest["files"].items())
+                h.case(lua54, host, z.read(player.ENGINE).decode(), 10, "synthetic_player",
+                       h.read("binding_sample"), BOOT, test_slot=number)
+            print("PASS disposable player ZIP includes extra assets and excludes incomplete HUD02 update")
         for lib in (lua51, lua54):
             exercise(lib, host, root)
             setup, sep, _ = h.cue_fixture().partition("local request,requested=")
             assert sep
-            setup = setup.replace("mod.weapons[10],b.state", "mod.weapons[0],b.state")
+            setup = setup.replace("mod.weapons[10],b.state", "mod.weapons[test_slot],b.state")
             setup = setup.replace("mod.stats.glaive_cues,mod.stats.glaive_fx",
-                                  "mod.stats.cues.wp00.audio,mod.stats.cues.wp00.visual")
-            h.case(lib, host, None, 10, "sample_fx", "switch(0)\n"+setup+h.read("sample_cues"),
-                   h.BOOT.replace("wpType==10 or wpType==9", "wpType==10 or wpType==9 or wpType==0"))
-    print("PASS isolated compiled binding, 8 invalid declarations rejected")
+                                  "mod.stats.cues[p.id].audio,mod.stats.cues[p.id].visual")
+            h.case(lib, host, None, 10, "sample_fx", "switch(test_slot)\n"+setup+h.read("sample_cues"),
+                   BOOT, test_slot=number)
+    print("PASS isolated compiled binding, 10 invalid declarations and 2 asset conflicts rejected")
 
 
 def exercise(lib, host, root):
-    boot = h.BOOT.replace("wpType==10 or wpType==9", "wpType==10 or wpType==9 or wpType==0")
     for key, binding in registry.BINDINGS.items():
         test = binding["test"]
         code = (root/"tests/player"/(test+".lua")).read_text("utf8")
-        h.case(lib, host, None, 10, test, code, boot)
+        h.case(lib, host, None, 10, test, code, BOOT, test_slot=int(key[2:]))
 
 
 def main():
     if not __debug__:
         raise SystemExit("Checks require Python without -O")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hud02", type=Path)
+    parser.add_argument("--ascendance", type=Path)
+    args = parser.parse_args()
+    if bool(args.hud02) != bool(args.ascendance):
+        parser.error("Synthetic player ZIP verification requires both --hud02 and --ascendance")
     with tempfile.TemporaryDirectory() as d:
-        synthetic(Path(d))
+        synthetic(Path(d), args.hud02, args.ascendance)
     host = player.host().decode()
-    assert "fixture_route" not in host and "example_driver" not in host and "wp00" not in registry.APPROVED
+    assert "fixture_route" not in host and "example_driver" not in host
     for lib in (lua51, lua54):
         exercise(lib, host, ROOT)
         h.case(lib, host, None, 10, "yield", h.MODEL+h.read("yield"))
         for mode in ("shutdown", "shutdown_failure", "refused", "controller", "bank", "stress", "reloads"):
             h.case(lib, host, None, 10, mode, h.read("lifetime"), h.BOOT)
-    print("PASS registered bindings, cleanup faults, 1000 switches + 1000 cycles per Lua runtime")
+    print("PASS registered bindings, yield, cleanup faults, 1000 switches, 1000 cycles, 100 loads per Lua runtime")
 
 
 if __name__ == "__main__":

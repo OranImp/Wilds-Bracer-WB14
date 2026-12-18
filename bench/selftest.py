@@ -188,6 +188,7 @@ with tempfile.TemporaryDirectory() as tmp:
             shutil.copyfile(file,work/folder/file.name)
     shutil.copytree(root/"src",work/"src",ignore=shutil.ignore_patterns("engines"))
     shutil.copytree(root/"docs/registry",work/"docs/registry")
+    shutil.copytree(root/"tests/player",work/"tests/player")
     run("existing")
     if options.release:
         release = str(options.release.resolve())

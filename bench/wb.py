@@ -166,6 +166,7 @@ def inspect_slots(build, key=None):
     from tools import player_registry
     adapters = player_registry.load(build.L0_SDK_VERSION,build.WB14_ROOT)
     player_registry.validate_bindings(adapters, build.WB14_ROOT)
+    missing = player_registry.extra_assets(build.WB14_ROOT, (), inspect=True)
     observers = build.l0_observers()
     with (build.WB14_ROOT/"docs/registry/weapons.csv").open(encoding="utf-8-sig",newline="") as file:
         slots = list(csv.DictReader(file))
@@ -181,7 +182,7 @@ def inspect_slots(build, key=None):
             "observer": plugin.get("module","builtin" if wp in build.LEGACY_KEYS else None),
             "diagnostics": plugin.get("diagnostics"), "observer_writes": False,
             "binding": player_registry.BINDINGS.get(wp),
-            "missing": [] if role != "none" else ["reviewed player adapter", "route evidence", "regression"],
+            "missing": missing.get(wp, []) if role != "none" else ["reviewed player adapter", "route evidence", "regression"],
             "player": role, "routes": adapters.get(wp,{}).get("routes",{}),
             "hud": "native" if wp=="wp03" else "GUI025000" if (plugin or wp in adapters) else None,
         }

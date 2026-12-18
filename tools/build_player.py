@@ -588,6 +588,7 @@ def assemble(donor, original=None, template=None):
     assert len(files) == 243 and set(RESOURCES).issubset(files)
     assert cb.sha(files[RESOURCES[1]]) == CATALOG
     files.update(scripts)
+    files.update(player_registry.extra_assets(ROOT, files))
     assert not any(p.lower().endswith((".dll", ".pak", ".json", ".toml", ".exe")) for p in files)
     files["modinfo.ini"] = (f"name=WB14 L0 Player\nversion={PLAYER_BUILD}\nauthor=WB14 contributors\n"
                             "description=Charge Blade and Insect Glaive. Requires the original Ascendance Long Sword 1.15, REFramework and D2D.\n").encode()
@@ -609,8 +610,10 @@ def archive(files):
 
 def make(path, original=None, out=OUT, template=None):
     files, scripts = assemble(path, original, template)
-    packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files),
-                f"WB14-L0-{PLAYER_BUILD}-HUD02-update.zip": archive(scripts)}
+    packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files)}
+    # The two-script HUD02 patch is complete only without added resources.
+    if not any(b.get("assets") for b in player_registry.BINDINGS.values()):
+        packages[f"WB14-L0-{PLAYER_BUILD}-HUD02-update.zip"] = archive(scripts)
     hashes = cb.hashes(packages)
     folder = out / next(iter(hashes.values()))[:12]
     folder.mkdir(exist_ok=True, parents=True)

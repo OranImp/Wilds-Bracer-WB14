@@ -56,7 +56,9 @@ def inventory(name, data):
 
 def registry():
     build.l0_observers()
-    player_registry.load(build.L0_SDK_VERSION, ROOT)
+    registered = player_registry.load(build.L0_SDK_VERSION, ROOT)
+    player_registry.validate_bindings(registered, ROOT)
+    player_registry.extra_assets(ROOT, (), inspect=True)
     declaration, = [node.value for node in ast.parse((ROOT/"build.py").read_bytes()).body
                     if isinstance(node,ast.Assign) and getattr(node.targets[0],"id","")=="WEAPON_REGISTRY"]
     require(isinstance(declaration,ast.Dict) and len(declaration.keys)==len(build.LEGACY_KEYS),

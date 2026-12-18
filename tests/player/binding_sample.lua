@@ -1,8 +1,8 @@
 -- Synthetic ledger with different units. No real weapon, action or resource is supplied.
-local demo=assert(mod.weapons[0])
+local demo=assert(mod.weapons[test_slot])
 local ledger=b.state
 ledger.reserve=450
-switch(0)
+switch(test_slot)
 assert(b.profile().boost_cost==80 and ledger.reserve==180 and ledger.duration==17)
 assert(mod.cache.motion and demo.bracer.hud=="catalog")
 ready=true;d2dInitCb();d2dPaintCb();tick(3,.05)
@@ -16,7 +16,9 @@ end
 ledger.reserve=180
 local api=mod.weapon_sdk
 local function pay()
-    local receipt=assert(api.request(demo.id,{driver_pressed=true},"fixture_route"))
+    keyState[90]=true;tick(1,.016)
+    assert(mod.input.edge.driver and not mod.input.edge.boost)
+    local receipt=assert(api.request(demo.id,{driver_pressed=mod.input.edge.driver},"fixture_route"))
     demo.token=receipt
     assert(api.settle(receipt,"fixture_route",function(permit)
         return b.activate("fixture_route",true,permit)
@@ -28,6 +30,9 @@ pay()
 assert(ledger.reserve==100 and ledger.remaining==17)
 local snap=mod.presentation.active_state()
 assert(snap.reserve==1.25 and snap.time==1 and snap.cost==80)
+tick(3,.016);assert(not mod.input.edge.driver)
+keyState[90]=false;tick(1,.016)
+assert(b.state.remaining<17 and b.state.reserve==100)
 ledger.duration=34;ledger.remaining=8.5
 hud.sync(now)
 assert(values.Gauge_Timer==25 and values.Gauge_Current==250)
