@@ -46,6 +46,9 @@ def validate_bindings(adapters, root=ROOT):
                 and b["hosted"] is (key == "wp09"), "Invalid player owner: "+key)
         require(b["audio"] in ("weapon", "shared", "off") and b["effect"] in ("weapon", "shared", "off")
                 and b["arm"] == ("baseline" if b["hosted"] else "off"), "Invalid presentation: "+key)
+        if b["hosted"]:
+            require((b["audio"], b["effect"], b["owner"], b["cost"], b["seconds"])
+                    == ("weapon", "weapon", "WB14", 100, 25), "Invalid shield bridge: "+key)
         for field in ("cost", "seconds") + (() if b["hosted"] else ("initial", "natural", "combat", "scar")):
             n = b.get(field)
             require(type(n) in (int, float) and 0 <= n < 2**32 and (n > 0 or field not in ("cost", "seconds")),

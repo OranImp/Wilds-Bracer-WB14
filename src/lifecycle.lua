@@ -87,11 +87,12 @@ return function(mod)
     end
 
     function mod.shutdown()
-        if not mod.alive then return end
+        if not mod.alive and not mod.cleanup_player then return end
         if mod.cleanup_player then
             local player=mod.stats.player
             if player.closing then return end
-            player.closing=true
+            if player.leaving or player.starting then player.close_requested=true;return end
+            player.close_requested=nil;player.closing=true
             local clean=mod.cleanup_player
             if mod.ui and mod.ui.close then clean("ui.close",mod.ui.close) end
             clean("shutdown.leave",mod.teardown_active,"shutdown",false)

@@ -156,6 +156,20 @@ def exercise(lib, host, root):
         h.case(lib, host, None, 10, test, code, BOOT, test_slot=int(key[2:]))
 
 
+def failed_boot(lib, host):
+    marker = "-- MODULE lifecycle"
+    assert host.count(marker) == 1
+    for mode, inject in (("partial_boot", 'error("before lifecycle")'),
+                         ("core_failure", 'mod.input.install=function() error("during core install") end')):
+        h.case(lib, host.replace(marker, inject+"\n"+marker), None, 10, mode, """
+            tick(24,.1)
+            assert(mod.startup.phase=="failed" and not mod.alive and not mod.stats.ready)
+            assert(not _G.WildsBracer_All and not package.loaded["wb14.wp09_engine"])
+            assert(mod.weapons[9].closed and not mod.weapons[9].engine.alive)
+            assert(mod.stats.errors==1 and mod.startup.attempts==1)
+        """, "")
+
+
 def main():
     if not __debug__:
         raise SystemExit("Checks require Python without -O")
@@ -171,8 +185,10 @@ def main():
     assert "fixture_route" not in host and "example_driver" not in host
     for lib in (lua51, lua54):
         exercise(lib, host, ROOT)
+        failed_boot(lib, host)
         h.case(lib, host, None, 10, "yield", h.MODEL+h.read("yield"))
-        for mode in ("shutdown", "shutdown_failure", "refused", "controller", "bank", "stress", "reloads"):
+        for mode in ("shutdown", "shutdown_failure", "refused", "controller", "bank", "stress", "reloads",
+                     "close_on_switch", "close_on_start", "cache_replaced"):
             h.case(lib, host, None, 10, mode, h.read("lifetime"), h.BOOT)
     print("PASS registered bindings, yield, cleanup faults, 1000 switches, 1000 cycles, 100 loads per Lua runtime")
 

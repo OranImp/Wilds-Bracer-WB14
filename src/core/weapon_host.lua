@@ -229,6 +229,13 @@ return function(mod)
                 if not ok or err==false then
                     clean=false
                     fault(p,"shutdown",ok and "shutdown refused" or err)
+                elseif mod.bracer_profiles and p.engine.wb14==mod then
+                    -- A reset may reuse the Lua cache. Never discard a module
+                    -- which has been replaced by a different owner.
+                    p.engine.alive=false
+                    if package and package.loaded and package.loaded[p.engine_module]==p.engine then
+                        package.loaded[p.engine_module]=nil
+                    end
                 end
             end
         end

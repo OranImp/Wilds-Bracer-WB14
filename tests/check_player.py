@@ -340,6 +340,9 @@ def integration(path, original):
         cue_cases(lua54, player.host().decode(), engine)
         driver_cases(lua54, player.host().decode(), engine)
         handoff_cases(lua54, player.host().decode(), engine)
+        for mode in ("close_on_switch", "close_on_start", "cache_replaced", "reloads"):
+            case(lua54, player.host().decode(), engine, 10, mode, read("lifetime"), BOOT)
+        print("PASS packaged engine switch and start shutdown, foreign cache and 100 reloads")
         return manifest
 
 

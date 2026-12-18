@@ -157,6 +157,7 @@ do
             if mod.weapon_host then cleanup("host.shutdown",mod.weapon_host.shutdown_all) end
         end
         stats.leaving=false
+        if stats.close_requested then mod.shutdown() end
     end
     local function suspend(h,reason)
         local c=mod.cache
@@ -164,7 +165,7 @@ do
         if mod.active_plugin or (c.hunter and not keep) then
             mod.teardown_active(reason,keep)
         end
-        mod.cache=not stats.blocked and keep and {hunter=h} or {}
+        mod.cache=not stats.blocked and not stats.closing and keep and {hunter=h} or {}
         return false
     end
     -- The old plugin can synchronously change equipment or lose control.
@@ -179,7 +180,7 @@ do
         return p and p.bracer and p.bracer.dev~=nil
     end
     local function confirm(pm,p,h,wp,handling,go,ctrl,motion,layer)
-        if not master(pm,p,h) or h:call("get_IsUserControl")~=true
+        if stats.closing or stats.close_requested or not master(pm,p,h) or h:call("get_IsUserControl")~=true
             or not same(p:call("get_Object"),go) or go:call("get_Valid")~=true
             or not same(h:call("get_BaseActionController"),ctrl) then return false end
         if requires_motion(wp) then
@@ -194,7 +195,7 @@ do
         stats.aborts=(stats.aborts or 0)+1
         stats.last_abort=reason
         if mod.active_plugin then mod.teardown_active(reason) end
-        if stats.blocked then return false end
+        if stats.blocked or stats.closing then return false end
         if master(pm,p,h) then mod.cache={hunter=h}
         else mod.boost.leave(nil,false);mod.cache={} end
         return false
@@ -208,6 +209,7 @@ do
             cleanup("controller."..plugin.id,plugin.on_controller_change)
         end
         stats.leaving=false
+        if stats.close_requested then mod.shutdown();return false end
         if stats.blocked then
             mod.teardown_active("controller_failed",false)
             return false
@@ -271,6 +273,7 @@ do
                     stats.starting=true
                     local ok,err=pcall(plugin.on_activate,mod)
                     stats.starting=false
+                    if stats.close_requested then mod.shutdown();return false end
                     if not ok or err==false or stats.blocked then
                         mod.fail("activate."..plugin.id,ok and "activation rejected" or err)
                         abort(pm,p,h,"activation_failed")

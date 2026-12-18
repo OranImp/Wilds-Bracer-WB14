@@ -13,9 +13,8 @@ if mode=="reloads" then
     local old={}
     for i=1,100 do
         if i>1 then
-            -- Simulate the fresh module cache of a script reset. A live
-            -- foreign engine must still be rejected by the loader tests.
-            package.loaded["wb14.wp09_engine"]=nil
+            -- A reset can reuse the module cache. The previous owner is gone.
+            assert(not package.loaded["wb14.wp09_engine"])
             mod=load_player()
             tick(20,.1)
         end
@@ -35,6 +34,28 @@ elseif mode=="shutdown" then
     end
     mod.shutdown();mod.shutdown()
     assert(n==1 and not stats.blocked and mod.stats.resources.last_release.complete)
+    unloaded()
+elseif mode=="close_on_switch" or mode=="close_on_start" then
+    local n=0
+    if mode=="close_on_switch" then
+        local teardown=p.on_teardown
+        p.on_teardown=function(...)
+            n=n+1;mod.shutdown();teardown(...)
+        end
+    else
+        mod.weapons[9].on_activate=function()
+            n=n+1;mod.shutdown()
+        end
+    end
+    wpType=9
+    assert(not mod.sync_player() and not mod.sync_player())
+    assert(n==1 and not stats.blocked and not stats.close_requested and stats.closing)
+    unloaded()
+elseif mode=="cache_replaced" then
+    local foreign={alive=true}
+    package.loaded["wb14.wp09_engine"]=foreign
+    mod.shutdown()
+    assert(package.loaded["wb14.wp09_engine"]==foreign and foreign.alive)
     unloaded()
 elseif mode=="shutdown_failure" then
     mod.vfx_sfx.reset=function() error("interrupted shutdown") end
