@@ -59,12 +59,12 @@ def check_observer():
     run("check",key)
     test.write_bytes(template)
     run("--l0-sdk",script=work/"build.py")
-    sdk_zip = work/"dist/WB14-L0-SDK-2.0.0-rc.3.zip"
+    sdk_zip = work/"dist/WB14-L0-SDK-2.0.0-rc.4.zip"
     package = sdk_zip.read_bytes()
     run("--l0",script=work/"build.py")
-    assert sdk_zip.read_bytes()==package and not (work/"dist/WB14-L0-2.0.0-rc.3.zip").exists()
+    assert sdk_zip.read_bytes()==package and not (work/"dist/WB14-L0-2.0.0-rc.4.zip").exists()
     run("--l0-sdk","--trace-entry",script=work/"build.py")
-    assert sdk_zip.read_bytes()==package and (work/"dist/WB14-L0-SDK-EntryTrace-2.0.0-rc.3.zip").read_bytes()!=package
+    assert sdk_zip.read_bytes()==package and (work/"dist/WB14-L0-SDK-EntryTrace-2.0.0-rc.4.zip").read_bytes()!=package
     run("--trace-entry",script=work/"build.py",rejected="requires --l0-sdk")
     run("--weapon",key,script=work/"build.py",rejected="New weapons use")
     run("existing","wp03",rejected="invalid choice")
@@ -72,10 +72,10 @@ def check_observer():
 
     path = directory/f"{key}.json"
     meta = json.loads(path.read_text("utf8"))
-    assert meta["sdk"]=="2.0.0-rc.3" and meta["hud"]=="GUI025000" and "diagnostics" not in meta
+    assert meta["sdk"]=="2.0.0-rc.4" and meta["hud"]=="GUI025000" and "diagnostics" not in meta
     module = directory/meta["module"]
     original = module.read_bytes()
-    for previous in ("2.0.0-alpha.2","2.0.0-rc.2"):
+    for previous in ("2.0.0-alpha.2","2.0.0-rc.2","2.0.0-rc.3"):
         old = b"\xef\xbb\xbf"+json.dumps({**meta,"sdk":previous},indent=4).replace("\n","\r\n").encode()
         path.write_bytes(old)
         run("check",key,rejected="Incompatible observer SDK")
@@ -83,7 +83,7 @@ def check_observer():
         assert path.read_bytes()==old
         run("migrate",key)
         run("migrate",key)
-        assert path.read_bytes()==old.replace(previous.encode(),b"2.0.0-rc.3") and module.read_bytes()==original
+        assert path.read_bytes()==old.replace(previous.encode(),b"2.0.0-rc.4") and module.read_bytes()==original
     run("check",key)
     saved = path.read_bytes()
     companion = directory/(key+"_diagnostics.lua")
@@ -109,7 +109,7 @@ def check_observer():
         run("check",key,rejected=reason)
     path.write_bytes(added.replace(b'"sdk":',b'"sdk": "old", "sdk":'))
     run("check",key,rejected="Duplicate observer manifest")
-    path.write_bytes(added.replace(b"2.0.0-rc.3",b"2.0.0-rc.2"))
+    path.write_bytes(added.replace(b"2.0.0-rc.4",b"2.0.0-rc.2"))
     run("migrate",key,rejected="Legacy manifests cannot request")
     path.write_bytes(added)
     companion.write_bytes(b"if false then sdk.hook() end\n"+companion_code)

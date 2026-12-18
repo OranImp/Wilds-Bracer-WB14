@@ -16,8 +16,8 @@ from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
 from tools import player_registry
 
-PLAYER_BUILD = VERSION + "-hotfix.1"
-MANIFEST = "manifest-hotfix.1.json"
+PLAYER_BUILD = VERSION
+MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist" / "l0-player"

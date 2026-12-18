@@ -16,7 +16,7 @@ def run():
     entry = "reframework/autorun/wb14_l0_native2.lua"
     with tempfile.TemporaryDirectory() as temp:
         target = build.build_l0(Path(temp))
-        assert build.L0_SDK_VERSION == build.L0_VERSION == "2.0.0-rc.3"
+        assert build.L0_SDK_VERSION == build.L0_VERSION == "2.0.0-rc.4"
         assert target.name == f"WB14-L0-SDK-{build.L0_SDK_VERSION}.zip"
         package = target.read_bytes()
         assert package == build.build_l0(Path(temp)).read_bytes()

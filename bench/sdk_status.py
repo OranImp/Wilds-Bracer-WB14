@@ -7,8 +7,9 @@ from pathlib import Path
 
 # The file format belongs to the observed SDK release. Require a schema review
 # before accepting a newer version, even if that checkout can build it.
-FORMAT = "2.0.0-rc.3"
-SUPPORTED = ("2.0.0-rc.2", FORMAT)
+FORMAT = "2.0.0-rc.4"
+DIAGNOSTIC_FORMATS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0")
+SUPPORTED = ("2.0.0-rc.2", *DIAGNOSTIC_FORMATS)
 STATES = {"no_status", "unavailable", "read_failed", "incomplete", "disabled", "unbound"}
 BLOCKED = {"paused", "tent", "menu", "disabled", "no_player", "unbound", "weapon_clear"}
 TRANSITIONS = {"idle", "activated", "active", "ended", "attached", "uncertain", "restarted"}
@@ -80,7 +81,7 @@ def event(raw, frame, mode):
 
 
 def diagnostics(data, name, row, phase, include_events):
-    if data["version"] != FORMAT:
+    if data["version"] not in DIAGNOSTIC_FORMATS:
         return None
     view = table(table(data.get("diagnostics")).get(name))
     frame = view.get("frame_index")
@@ -147,7 +148,7 @@ def trace_summary(view, row, name, include_events):
 def summarize(data, *, include_events=False, last=False):
     """Only co-report a request if *this* sample and the history agree."""
     if not isinstance(data, dict) or data.get("version") not in SUPPORTED:
-        raise ValueError("Expected an L0 observer status from " + FORMAT)
+        raise ValueError("Expected an L0 observer status from " + ", ".join(SUPPORTED))
     if (not all(isinstance(data.get(k), dict) for k in ("player", "native2", "boost"))
             or not integer(data["native2"].get("samples")) or not integer(data["boost"].get("requests"))
             or not integer(data["boost"].get("submitted"))):
@@ -155,7 +156,7 @@ def summarize(data, *, include_events=False, last=False):
     if last:
         view = table(data.get("last_diagnostic"))
         name, ability = view.get("weapon"), view.get("ability_state")
-        if (data["version"] != FORMAT or view.get("closed") is not True or not isinstance(name, str)
+        if (data["version"] not in DIAGNOSTIC_FORMATS or view.get("closed") is not True or not isinstance(name, str)
                 or not re.fullmatch(r"wp(?:0[0-9]|1[0-3])", name) or name in ("wp03", "wp09", "wp10")
                 or ability not in ("observed", "unavailable", "no_status")):
             raise ValueError("No closed diagnostic interval")

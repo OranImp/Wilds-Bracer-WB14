@@ -117,7 +117,7 @@ def migrate(build, key, dry_run):
     source, target = data.get("sdk"), build.L0_SDK_VERSION
     require(source in (*build.OBSERVER_MIGRATIONS,target),
             "Only "+" or ".join(build.OBSERVER_MIGRATIONS)+" manifests can be migrated")
-    require(source==target or "diagnostics" not in data, "Legacy manifests cannot request diagnostics")
+    require(source in build.DIAGNOSTIC_MANIFESTS or "diagnostics" not in data, "Legacy manifests cannot request diagnostics")
     updated = {**data, "sdk":target}
     build.observer_module(path, updated)
     if source==target:
@@ -242,7 +242,10 @@ def main():
         elif args.op=="diagnostics":
             diagnostics(build,args.key,args.dry_run)
         elif args.op=="migrate":
-            migrate(build,args.key,args.dry_run)
+            try:
+                migrate(build,args.key,args.dry_run)
+            except (OSError, ValueError) as exc:
+                raise SystemExit(f"{args.key} migration failed: {exc}") from exc
         else:
             check(build,args.key)
 
