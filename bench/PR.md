@@ -8,6 +8,7 @@
 | 验收 | 命令或操作 | 结果及未覆盖项 |
 |---|---|---|
 | SDK、资源与清单 | `bench/kit.py audit` | |
+| 2.x 接口与迁移 | `tests/check_sdk_contract.py`、`tests/check_sdk_migration.py` | |
 | 新武器观察回调 | `bench/wb.py check wpNN` | |
 | 独立诊断 | `tests/check_sdk_diagnostics.py`，注明默认轮询或 EntryTrace、1.15 加载情况、前后帧及未配对原因 | |
 | 受信武器请求 | `tests/check_weapon_sdk.py`，注明实际动作进入点、拒绝、提前付款、重复和中断 | |

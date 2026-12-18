@@ -1,4 +1,4 @@
-# WB14 L0 观察 SDK 2.0.0-rc.3
+# WB14 L0 观察 SDK 2.0.0-rc.4
 
 本版用于开发和离线验证。独立构建只含版本说明和一份观察脚本。请勿叠装到已有 WB14 环境。太刀仍由完整 Ascendance 1.15 负责，仓库不分发其引擎或资源。
 
@@ -6,9 +6,9 @@
 
 [玩家版 2.0](L0_PLAYER.md) 接入已有的盾斧与操虫棍战斗逻辑，默认关闭闪避延迟，太刀保留可选开关。玩家版不用观察包作为前置。开发新观察器时继续使用本页的接口与命令。
 
-## 从 alpha.2 或 rc.2 升级
+## 从 alpha.2、rc.2 或 rc.3 升级
 
-从最新 `main` 开始开发。清单、生成器、观察脚本和玩家版版本号同为 `2.0.0-rc.3`。旧版清单必须[明确迁移](../bench/GUIDE.md#迁移已有观察器)。保留 `build.py --l0` 和 `tests/check_l0_alpha.py` 两个旧入口，均调用当前 SDK。
+从最新 `main` 开始开发。清单、生成器、观察脚本和玩家版版本号同为 `2.0.0-rc.4`。旧版清单必须[明确迁移](../bench/GUIDE.md#迁移已有观察器)。保留 `build.py --l0` 和 `tests/check_l0_alpha.py` 两个旧入口，均调用当前 SDK。
 
 rc.2 吸收[双刀迁移工作](https://github.com/OranImp/Wilds-Bracer-WB14/pull/6)中的通用动作采样。后续武器可在确认增幅后读取收刀状态、动作短名、类别与编号，以及动画库、编号和帧。跨帧比较必须核对连续性。采样失败只丢弃本次动作字段，不带出游戏对象或缓存旧动作。详见[字段表](../bench/CONTRACT.md)。[双刀 wp02](wp02.md) 已通过该接口接入观察包，保留原作者和迁移历史。当前只记录裂空回避第一段候选，未加入玩家版。
 
@@ -35,7 +35,7 @@ python -B bench/wb.py existing l0
 python -B bench/selftest.py --l0
 ```
 
-- 产物为 `dist/WB14-L0-SDK-2.0.0-rc.3.zip`。观察包使用 [SDK 2.0.0-rc.3](../bench/CONTRACT.md)。原有 1.0.0 版 SDK 仅保留历史兼容路径。观察包清单必须与预发布 SDK 精确匹配。
+- 产物为 `dist/WB14-L0-SDK-2.0.0-rc.4.zip`。观察包使用 [SDK 2.0.0-rc.4](../bench/CONTRACT.md)。原有 1.0.0 版 SDK 仅保留历史兼容路径。观察包清单必须与预发布 SDK 精确匹配。
 - [新增武器](../bench/GUIDE.md)使用 `bench/wb.py new wpNN slug`，新增模块自动编入统一观察包。`check wpNN` 直接执行该包的入口。检测到任一旧独立武器包或旧统一包时，观察包自动退出。
 - 直接运行打包后的入口，在 Lua 5.1 和 5.4 分别模拟太刀、盾斧、操虫棍开局。检查切换、暂停、帐篷、失控、卸载、收刀输入观测、禁用或缺失的能力、按键隔离、动画切换失败及恢复。太刀只模拟 1.15 暴露的状态接口，未加载旧太刀。
 - `existing l0` 和 `selftest.py --l0` 另行回归原有盾斧、操虫棍和公共代码。使用经核验的基线 ZIP 时，运行 `python -B bench/wb.py existing l0 --release <zip>`、`python -B bench/selftest.py <zip> --l0` 和 `python -B bench/kit.py pack l0 <zip> --ci`。仅从托管引擎中执行盾斧。只用 `build.py --l0-sdk` 生成本版开发包。
@@ -44,7 +44,7 @@ python -B bench/selftest.py --l0
 
 ## 增幅观察和请求
 
-默认包只轮询。`python -B build.py --l0-sdk --trace-entry` 另建 `dist/WB14-L0-SDK-EntryTrace-2.0.0-rc.3.zip`。只有这个包尝试安装一个只读的 `doBaseActionEnter(ace.ACTION_ID)` 计数钩子。找不到精确签名或安装失败时继续轮询，`entry_mode` 标记为 `unavailable`。该路径仅经过离线模拟，实机性能和重入覆盖率待验证。
+默认包只轮询。`python -B build.py --l0-sdk --trace-entry` 另建 `dist/WB14-L0-SDK-EntryTrace-2.0.0-rc.4.zip`。只有这个包尝试安装一个只读的 `doBaseActionEnter(ace.ACTION_ID)` 计数钩子。找不到精确签名或安装失败时继续轮询，`entry_mode` 标记为 `unavailable`。该路径仅经过离线模拟，实机性能和重入覆盖率待验证。
 
 用 `python -B bench/sdk_status.py status.json --events` 检查保存的状态副本。退出或换武器后可加 `--last` 查看最近结束且有输入的区间。`--compare` 比较两份同武器的记录。详见[字段和动作证据](SDK_COMPLETION.md#记录和对照)。
 

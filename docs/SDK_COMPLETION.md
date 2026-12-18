@@ -1,4 +1,8 @@
-# L0 SDK 2.0.0-rc.3 开发验收
+# L0 SDK 2.0.0-rc.4 开发验收
+
+rc.4 新增[兼容约定](../bench/CONTRACT.md#2x-兼容承诺)、[迁移演练](../tests/check_sdk_migration.py)和[接口检查](../tests/check_sdk_contract.py)。以下为 rc.3 的历史基线，未覆盖 rc.4 单人实测。
+
+## rc.3 交付记录
 
 本次在 [rc.2 的 ab95ebb](https://github.com/OranImp/Wilds-Bracer-WB14/commit/ab95ebb9c1ac019308fd9d3df4d4a6227d9749d1) 上接入 [#9 的引用与切换保护](P0_SAFETY.md)，并针对 [3abgtv 的 PR #8](https://github.com/OranImp/Wilds-Bracer-WB14/pull/8) 增加双刀诊断。**rc.3 是开发候选。** 玩家版完成了部分单人验收，[收刀 Z 的后续修复](L0_PLAYER.md#验收记录与剩余项目)仍待复测。两种只读 SDK 的构建结果未受这次修复影响。
 

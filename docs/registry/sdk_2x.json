@@ -1,0 +1,29 @@
+{
+  "major": 2,
+  "observer_writes": false,
+  "callback": ["state", "sample"],
+  "permissions": ["observe", "request", "confirm"],
+  "player": {
+    "current": ["id"],
+    "intent": ["id", "boost_pressed", "driver_pressed"],
+    "offer": ["token", "route", "expires"],
+    "cancel": ["token"],
+    "settle": ["token", "route", "pay"]
+  },
+  "current": {
+    "weapon": "string", "frame": "number", "generation": "number", "serial": "number",
+    "phase": "string", "reserve": "number", "remaining": "number", "can_pay": "boolean"
+  },
+  "common": {
+    "weapon": "string", "time": "number", "frame_index": "number", "epoch": "number",
+    "action_seq": "number", "continuous": "boolean", "motion_continuous": "boolean",
+    "boost_pressed": "boolean", "driver_pressed": "boolean", "dodge_pressed": "boolean",
+    "weapon_drawn": "boolean?", "action_name": "string?", "action_category": "number?",
+    "action_index": "number?", "motion_bank": "number?", "motion_id": "number?", "motion_frame": "number?"
+  },
+  "observer": {
+    "gauge": "number", "condition": "number", "active": "boolean", "transition": "string",
+    "request": "string?", "serial": "number?", "hud_mode": "number|boolean?"
+  },
+  "diagnostics": {"ability_state": "string", "entry_calls": "number?"}
+}
