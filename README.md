@@ -2,9 +2,11 @@
 
 WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽位用于分工。太刀、盾斧和操虫棍各有实机验证记录，双刀已接入二代观察包并完成离线验证。
 
-**[rc.6 独立玩家包](docs/L0_STANDALONE.md)是未发布的本地候选，尚待单人实机验收。盾斧和虫棍可以独立加载，完整 1.15 为可选的太刀提供方。下方下载和助手 1.0.1 仍对应 rc.3-hotfix.1。** 请勿混用两版脚本。本轮接通[受信武器注册、护腕表现和资源回收](docs/L0_FOUNDATION.md)，延续 [SDK 升级和 2.x 兼容检查](bench/CONTRACT.md#2x-兼容承诺)。保留 [PR #8 的双刀诊断](docs/SDK_COMPLETION.md#复核-pr-8)。没有原生增幅字段时仍能观察输入与动作。盾斧和操虫棍的付费动作接入[玩家 SDK](docs/PLAYER_SDK.md)，由原武器确认进入并使用原账本结算。
+**[rc.6 独立玩家包](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.6)** · [手动下载](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6/WB14-L0-2.0.0-rc.6.zip) · [说明与回退](docs/L0_STANDALONE.md)
 
-**玩家下载**　[Windows 安装与卸载助手（含 rc.3-hotfix.1 玩家包）](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/WB14-Setup-2.0.0-rc.3-hotfix.1-win-x64.zip) · [校验值](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/SHA256SUMS-hotfix.1.txt) · [使用说明](docs/INSTALLER.md) · [手动安装包与发布说明](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.3)
+本次为单人测试预发布，已通过离线回归，独立资源与回充仍待实机确认。盾斧和虫棍无需太刀前置，完整 1.15 为可选的太刀提供方。下方助手 1.0.1 仅适用于 rc.3-hotfix.1。 请勿混用两版脚本。本轮接通[受信武器注册、护腕表现和资源回收](docs/L0_FOUNDATION.md)，延续 [SDK 升级和 2.x 兼容检查](bench/CONTRACT.md#2x-兼容承诺)。保留 [PR #8 的双刀诊断](docs/SDK_COMPLETION.md#复核-pr-8)。没有原生增幅字段时仍能观察输入与动作。盾斧和操虫棍的付费动作接入[玩家 SDK](docs/PLAYER_SDK.md)，由原武器确认进入并使用原账本结算。
+
+**旧版 P0 测试包 rc.3-hotfix.1**　[Windows 安装与卸载助手（含 rc.3-hotfix.1 玩家包）](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/WB14-Setup-2.0.0-rc.3-hotfix.1-win-x64.zip) · [校验值](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/SHA256SUMS-hotfix.1.txt) · [使用说明](docs/INSTALLER.md) · [手动安装包与发布说明](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.3)
 
 **遇到 `wp09.load` 或盾斧显示 `None`** 时，请用 [rc.3-hotfix.1 玩家包](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.3/WB14-L0-2.0.0-rc.3-hotfix.1.zip) 或上方助手 1.0.1。修复了部分 REFramework 构建在入口脚本返回后找不到盾斧模块的问题。原 rc.3 完整安装只需更新统一入口。升级步骤见[框架版本与盾斧排查](docs/INSTALLER.md#盾斧加载与框架版本)。太刀 1.15、盾斧引擎和观察 SDK 保持不变。
 
