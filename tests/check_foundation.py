@@ -114,6 +114,15 @@ end
             else:
                 raise AssertionError("rejected asset expected")
         (directory/bank).write_bytes(assets[bank])
+        # A third compiled binding uses its own stock, time and scar values.
+        # No fixture is registered or packaged in a real player.
+        with patch.dict(binding, dict(scar=20, natural=.4, combat=1.6)):
+            bare = player.host(standalone=True).decode()
+            setup = BOOT.replace("not mod.weapons[3].engine", "not mod.weapons[3]")
+            for mode in ("inactive", "natural", "duplicate", "limit", "hit", "weak", "other_hit", "foreign"):
+                h.case(lua54, bare, None, 10, mode, h.read("recovery"), setup, h.read("standalone_sdk"),
+                       provider_mode="absent", scar_api=True, test_slot=number)
+            print("PASS extra WB14 binding with a private 80 point stock and 17 second clock, 8 cases")
         host = player.host().decode()
         assert host.count(entry.read_text("utf8")) == 1
         if hud:

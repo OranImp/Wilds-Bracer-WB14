@@ -1,0 +1,223 @@
+-- Exercise registered manager callbacks across actual weapon switches.
+local mode=player_case
+local st=mod.stats.recovery
+local hook=hooks[scarManager.."::changeState"]
+if mode=="missing" or mode=="refused" then
+    assert(not hook and not st.wound_ready and st.last_error=="wound_api_unavailable")
+    assert(mod.alive and mod.stats.errors==0)
+    return
+end
+assert(hook and scarHooks==1 and st.wound_ready)
+local useCB=wpType==9
+local owner=useCB and o or b
+if useCB then
+    switch(9)
+    cb.cache.hunter=hunterObj;cb.cache.go=goObj
+    local handling=mod.cache.handling
+    function handling:get_type_definition() return {get_full_name=function()return "app.cHunterWp09Handling" end} end
+    cb.cache.handling=handling
+    o.restore(nil,"local","field");o.ready=true;o.paused=false;o.initialized=true
+    o.session="local";o.quest="field"
+else
+    switch(test_slot or 10)
+end
+local s=owner.state
+local cost=useCB and 100 or test_slot and 80 or 200
+local seconds=useCB and 25 or test_slot and 17 or 24
+local quarter=cost*.25
+local function near(a,c) assert(math.abs(a-c)<1e-5,tostring(a).." expected "..tostring(c)) end
+local function object(kind,addr,fields)
+    local v=fields or {}
+    function v:get_address() assert(not self.dead);return addr end
+    function v:get_type_definition()
+        assert(not self.dead);return {get_full_name=function()return kind end}
+    end
+    function v:get_field(k) assert(not self.dead);return self[k] end
+    function v:call(k,...)
+        assert(not self.dead)
+        if type(self[k])=="function" then return self[k](self,...) end
+        return self[k]
+    end
+    return v
+end
+local part=object("app.cEmModuleScar.cScarParts",3010,{_State=2,_ScarIndex=7})
+local scar=object("app.cEmModuleScar",3011,{["getScarPartsFromScarIndex(System.Int32)"]=function(_,i)
+    assert(i==7);return part
+end})
+local em=object("app.cEnemyContext",3012,{get_Scar=scar,get_Category=0})
+local holder=object("app.cEnemyContextHolder",3013,{_Em=em})
+local manager=object(scarManager,3014,{get__Context=holder})
+local info=object("app.EnemyScar.CreateInfo",3015,{_Attacker={owner=hunterObj}})
+local function pre(target)
+    return hook.pre({[2]=manager,[3]=7,[4]=target,[5]=info})
+end
+local function post(result)
+    assert(hook.post(result)==result and not threadStorage.wb14_wound)
+end
+local function change(target)
+    pre(target)
+    part._State=target
+    post(1)
+end
+local function break_wound() change(3) end
+local function grow() change(2) end
+local function pay()
+    assert(b.policy.pay(s,1,"verified",true))
+    assert(s.duration==seconds and s.remaining==seconds and s.recovery_count==0)
+end
+s.phase="inactive";s.reserve=cost*2;s.remaining=0;s.duration=seconds
+if mode=="inactive" then
+    break_wound()
+    near(s.reserve,cost*2+quarter);assert(s.remaining==0 and st.wounds==1 and st.seconds==0)
+elseif mode=="natural" then
+    b.policy.advance(owner,.25)
+    near(s.reserve,cost*2+cost/200*.25)
+    combat=true;b.policy.advance(owner,.25)
+    near(s.reserve,cost*2+cost/200*1.25)
+    pay();local prior=s.reserve
+    b.policy.advance(owner,.25)
+    near(s.reserve,prior);near(s.remaining,seconds-.25)
+elseif mode=="limit" or mode=="mixed" then
+    pay();s.remaining=2
+    local held=s.serial
+    if mode=="mixed" then
+        assert(useCB and cb.rewards.claim("clash","valid"))
+        assert(not cb.rewards.claim("clash","valid"))
+        near(s.remaining,6)
+    end
+    for i=1,4 do
+        if i>1 then grow() end
+        break_wound()
+        local sum=mode=="limit" and math.min(3,i)*10 or 4+math.min(2,i)*10
+        near(s.remaining,2+sum);near(s.duration,math.max(seconds,2+sum))
+        near(s.reserve,mode=="limit" and cost+i*quarter or math.min(3*cost,2*cost+i*quarter))
+        assert(s.serial==held and st.wounds==i and st.seconds==sum and st.extensions<=3)
+    end
+    pay();grow();break_wound()
+    assert(s.remaining==seconds+10 and s.duration==seconds+10 and s.recovery_count==1)
+elseif mode=="checkpoint" or mode=="old_checkpoint" or mode=="bad_count" or mode=="big_duration" then
+    assert(useCB)
+    pay()
+    for i=1,3 do if i>1 then grow() end;break_wound() end
+    assert(s.recovery_count==3 and s.remaining==55)
+    o.checkpoint()
+    local saved=assert(savedFiles[o.state_file])
+    assert(saved.recovery_count==3 and saved.remaining==55 and saved.duration==55)
+    if mode=="old_checkpoint" then saved.recovery_count=nil;saved.duration=25;saved.remaining=17 end
+    if mode=="bad_count" then saved.recovery_count=-1 end
+    if mode=="big_duration" then saved.duration=131 end
+    s.remaining=1;s.recovery_count=0
+    o.restore(saved,"local","field")
+    if mode=="big_duration" then
+        assert(s.phase=="inactive" and s.remaining==0)
+    else
+        near(s.remaining,saved.remaining)
+        assert(s.recovery_count==3)
+        grow();break_wound();near(s.remaining,saved.remaining)
+    end
+elseif mode=="hud" then
+    ready=true
+    d2dInitCb();d2dPaintCb();d2dPaintCb();tick(3,.016)
+    s.reserve=cost*2;pay()
+    s.remaining=4
+    tick(2,.016)
+    local before=s.remaining
+    local nh=mod.native_hud
+    assert(nh.stats.controls==9 and nh.stats.binding=="catalog" and nh.is_drawing())
+    break_wound();near(s.remaining,before+10)
+    tick(2,.016)
+    near(values.Gauge_Current,s.reserve*200/cost)
+    near(values.Gauge_Timer,100*s.remaining/s.duration)
+    assert(values.Gauge_Timer>50 and nh.is_drawing())
+elseif mode=="full" then
+    pay();s.reserve=cost*3;break_wound()
+    near(s.reserve,cost*3);near(s.remaining,seconds+10)
+    assert(st.last.points==0 and st.last.seconds==10)
+elseif mode=="regrow_offscreen" then
+    pay()
+    part._RecoverCount=0;part["<TearCount>k__BackingField"]=1
+    break_wound()
+    part._State=2;part._RecoverCount=1
+    break_wound()
+    assert(st.wounds==2 and st.seconds==20)
+elseif mode=="duplicate" then
+    pay();break_wound();break_wound()
+    part._State=2;break_wound()
+    assert(st.wounds==1 and st.duplicates==1 and s.recovery_count==1)
+    grow();break_wound();assert(st.wounds==2)
+elseif mode=="timeout" or mode=="ending" then
+    pay();s.remaining=0
+    if mode=="ending" then s.phase="ending" end
+    break_wound()
+    near(s.reserve,cost+quarter);assert(s.remaining==0 and st.seconds==0)
+elseif mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
+    or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
+    or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack" then
+    local category=mode=="small" and 1 or 0
+    local attack=object("app.cAttackParamPl",3020,{_Attack=80,_FixAttack=20,_WeaponType=wpType,_IsSensor=mode=="sensor"})
+    local damage=object("app.cDamageParamEm",3021,{IsHitWeakPoint_Parts=false,IsHitWeakPoint_Scar=mode=="weak"})
+    em.get_Category=category
+    local enemy=object("app.EnemyCharacter",3022,{get_ContextHolder=holder})
+    local target=object("via.GameObject",3023,{get_Tag="Enemy",["getComponent(System.Type)"]=enemy})
+    local hit=object("app.HitInfo",3024,{["<AttackData>k__BackingField"]=attack,["<DamageData>k__BackingField"]=damage,
+        ["<AttackOwner>k__BackingField"]=mode=="other_hit" and object("via.GameObject",3999) or goObj,["<DamageOwner>k__BackingField"]=target,
+        ["<AttackIndex>k__BackingField"]=object("idx",3025,{_Index=2})})
+    if mode=="animal" then em.get_Category=2 end
+    if mode=="shell" then target.get_Tag="EnemyShell" end
+    if mode=="bad_damage" then damage.dead=true end
+    if mode=="stale_target" then target.dead=true end
+    if mode=="bad_attack" then attack._Attack=0/0 end
+    if mode=="sensor_contact" then damage.IsSensorCollision=true end
+    if mode=="no_category" then em.get_Category=nil end
+    if mode=="contact_swap" then em.get_Category=function()wpType=3;return 0 end end
+    local function strike()
+        if useCB then
+            o.unit={finite=true};o.hit_seen={};o.hit_awarded=0
+            o.hit(hunterObj,hit);o.hit(hunterObj,hit)
+        else
+            local f=assert(hooks["app.HunterCharacter::evHit_AttackPostProcess"])
+            f.pre({[2]=hunterObj,[3]=hit});f.post(0)
+        end
+    end
+    local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid") and
+        (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (mode=="no_category" and 1 or 0)
+    if mode=="invalid_then_valid" then
+        damage.IsSensorCollision=true;strike();strike();damage.IsSensorCollision=false
+        assert(st.contacts==0 and s.reserve==2*cost)
+    end
+    strike();near(s.reserve,2*cost+reward)
+    if mode=="contact_swap" then wpType=useCB and 9 or 10 end
+    pay();strike();near(s.reserve,cost+reward*(mode=="no_category" and 2 or 1.2))
+    assert(st.contacts==(reward==0 and 0 or 2))
+    near(s.remaining,seconds);assert(st.seconds==0)
+else
+    pay()
+    if mode=="foreign" then info._Attacker.owner={} end
+    if mode=="no_key" then info._Attacker=nil end
+    if mode=="no_context" then holder._Em=nil end
+    if mode=="tent" then inTentFlag=true end
+    if mode=="pause" then b.paused=true end
+    if mode=="healed" then part._State=4 end
+    if mode=="wrong_index" then part._ScarIndex=8 end
+    if mode=="disabled" then mod.cfg.enabled=false end
+    if mode=="unready" then o.ready=false end
+    if mode=="no_master" then isMasterFlag=false end
+    if mode=="failed_read" then manager.call=function()error("bad getter")end end
+    if mode=="other_provider" then switch(3) end
+    pre(3)
+    if mode~="unchanged" then part._State=3 end
+    if mode=="late_pause" then b.paused=true end
+    if mode=="retired" then part.dead=true end
+    if mode=="swap" then wpType=useCB and 10 or 9 end
+    if mode=="roundtrip" then switch(3);switch(useCB and 9 or 10) end
+    if mode=="serial" then s.serial=s.serial+1 end
+    if mode=="session" then o.session="new" end
+    if mode=="quest" then o.quest="new" end
+    if mode=="lost_owner" then mod.active_plugin=nil end
+    local prior,t=s.reserve,s.remaining
+    post(mode=="denied" and 0 or 1)
+    assert(st.wounds==0 and st.seconds==0 and not st.last)
+    near(s.reserve,prior);near(s.remaining,t)
+    if mode=="failed_read" then assert(st.errors==1 and st.last_error=="before") end
+end
+assert(st.errors==(mode=="failed_read" and 1 or 0) and mod.stats.errors==0,mod.stats.error)

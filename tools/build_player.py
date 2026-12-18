@@ -14,9 +14,10 @@ if not __debug__:
 
 from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
-from tools import player_font, player_registry
+from tools import player_font, player_registry, player_shared
 
 PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
+STANDALONE_BUILD = "2.0.0-rc.6" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,8 +40,8 @@ MODULES = (
     "boost/wp09_fx115", "player/hunter_effect", "player/bracer_cues",
     "player/weapon_sdk", NATIVE,
 )
-# The private catalog references GUI025000 in the original 1.15 PAK.
-# Neither a loose common GUI nor any historical gauntlet prefab is needed.
+# Both builds share a typed WB14 catalog. The companion uses the 1.15 GUI.
+# Standalone redirects the pure GUI prefab to its private WB14 resources.
 RESOURCES = (
     "natives/stm/l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb.18",
     "natives/stm/wb_boost/catalog/hud.user.3",
@@ -225,12 +226,69 @@ def player_input(body):
     ])
 
 
-def host():
+def standalone_module(name, body):
+    """Keep the companion, CB07 and the pinned read-only adapter unchanged."""
+    if name == "player/profiles":
+        return body + "\n" + source("player/standalone")
+    if name == "boost/state":
+        start = body.index("    function b.record_wound_break()")
+        old_wound = body[start:body.index("    function b.grant_counter(", start)]
+        body = cb.edit(body, [
+            (old_wound, '    function b.record_wound_break() return mod.recovery.wound(b) end\n\n'),
+            ('s.serial=(s.serial or 0)+1;s.reason=reason',
+             's.serial=(s.serial or 0)+1;s.reason=reason\n        mod.recovery.reset(s)'),
+            ('local rate=mod.bracer_rate and units(s)==native and mod.bracer_rate() or mod.DEV.boost_natural_per_second or 1',
+             'local rate=mod.recovery.rate(s)'),
+            ('function b.record_hit(actionObj)', 'function b.record_hit(actionObj,hit)'),
+            ('            b.state.action_hits=b.state.action_hits+1\n'
+             '            mod.rules.reward(b.add_reserve,mod.DEV.boost_hit_points or 1)',
+             '            if hit then\n'
+             '                if not mod.recovery.hit(b,mod.cache.hunter,hit,mod.DEV.boost_hit_points or 1) then return end\n'
+             '            else mod.rules.reward(b.add_reserve,mod.DEV.boost_hit_points or 1) end\n'
+             '            b.state.action_hits=b.state.action_hits+1'),
+        ])
+        return body + "\n" + source("player/recovery")
+    if name == "combat/damage":
+        return cb.edit(body, [
+            ('                if not (current(h) and live(hit)) then return end\n                local plugin=mod.active_plugin',
+             '                local plugin=mod.active_plugin\n'
+             '                if not plugin or plugin.hosted or plugin.bracer.external or not live(hit)\n'
+             '                    or not mod.input_weapon_is_current(h) or mod.boost.paused or mod.boost.in_tent then return end'),
+            ('                if not current(h) then return end\n                d.hits=d.hits+1',
+             '                if not mod.input_weapon_is_current(h) then return end\n                d.hits=d.hits+1'),
+            ('mod.boost.record_hit(act)', 'mod.boost.record_hit(act,hit)'),
+        ])
+    if name == "ui/menu":
+        anchor = "            if mod.bracer_profiles then mod.diag.draw_controls() end"
+        return cb.edit(body, [(anchor, anchor + '\n            mod.recovery.draw(cfg.language=="zh")')])
+    if name == "lifecycle":
+        return cb.edit(body, [('        and run("boost",mod.boost.install)',
+                               '        and run("boost",mod.boost.install)\n'
+                               '        and run("recovery",mod.recovery.install)')])
+    if name == NATIVE:
+        return 'if mod.stats.l0.adapter then\n' + body + '\nend'
+    if name == "native2/bracer_model":
+        anchor = "    local function resolve(releasing,wp)\n"
+        return cb.edit(body, [(anchor, anchor +
+            '        if mod.bracer_source()~="provider" then return nil,"no_provider" end\n')])
+    if name == "boost/wp09_fx115":
+        start = body.index('        local a=valid(status) and checked_object(status):get_field("_AscendanceBoostAbility")')
+        native = body[start:body.index('        st.mount="forearm"', start)]
+        checks = native.replace('        local attachment="forearm"\n', '')
+        checks = "\n".join("    " + line for line in checks.splitlines())
+        selection = cb.edit(source("player/standalone_forearm"), [('            -- NATIVE_OWNER_CHECKS', checks)])
+        return cb.edit(body, [(native, selection),
+                              ('{id(a),id(tr),id(provider),attachment}', '{owner,id(tr),id(provider),attachment}'),
+                              (player_shared.FX, player_shared.private(player_shared.FX))])
+    return body
+
+
+def host(standalone=False):
     adapters = player_registry.load(VERSION,ROOT)
     if cb.sha(source(NATIVE).encode("utf8")) != NATIVE_SHA:
         raise ValueError("The read-only Ascendance 1.15 adapter has changed")
     chunks = ["local PLAYER_VERSION=" + json.dumps(VERSION),
-              "local PLAYER_BUILD=" + json.dumps(PLAYER_BUILD), source("player/header"),
+              "local PLAYER_BUILD=" + json.dumps(STANDALONE_BUILD if standalone else PLAYER_BUILD), source("player/header"),
               source("player/engine_loader"),
               "local function initialize_runtime()"]
     weapons = player_registry.validate_bindings(adapters, ROOT)
@@ -292,7 +350,7 @@ def host():
                 ("Beta Space / Dodge Chord Delay", "Dodge delay"),
                 ("Beta 空格延迟判定（防组合招按晚误翻滚）", "闪避延迟"),
             ])
-        chunks.append(body)
+        chunks.append(standalone_module(name, body) if standalone else body)
     chunks.extend(("end", source("core/bootstrap"), "initialize_bootstrap(mod,initialize_runtime)", "return mod", ""))
     text = "\n".join(chunks)
     # Scan the final host, including labels outside translation tables and
@@ -446,7 +504,39 @@ def receipt_driver(text):
     return cb.edit(text, edits)
 
 
-def charge_blade(data):
+def standalone_charge_blade(text):
+    """One authenticated wound callback for all WB14 owners. Keep CB clash proof."""
+    start = text.index("    function rewards.scar_before(args)")
+    old_wound = text[start:text.index("    function rewards.clash_enter(index)", start)]
+    start = text.index("    function boost.hit(h,hit)")
+    checks = text[text.index('        if not mod.same(hit:get_field("<AttackOwner>k__BackingField")', start):
+                  text.index('        local id=hit:get_field("<AttackIndex>k__BackingField")', start)]
+    assert 'attack:get_field("_WeaponType")~=9' in checks and 'tag:find("Shell"' in checks
+    limit = "duration<=DEV.boost_seconds*DEV.boost_skill_rate_limit"
+    assert text.count(limit) == 2
+    text = text.replace(limit, limit + "+30")
+    return cb.edit(text, [
+        (old_wound, source("player/wp09_recovery")),
+        ("    function boost.hit(h,hit)\n",
+         "    function boost.hit(h,hit)\n"
+         "        if not mod.wb14.live(h) or not mod.wb14.live(hit) or not mod.wb14.live(mod.cache.hunter) then return end\n"),
+        (checks, "        -- The shared contact validator owns attack, target and weapon checks.\n"),
+        ('boost.hit_awarded=boost.hit_awarded+points;boost.add(points,"hits")',
+         'if mod.wb14.recovery.hit(boost,h,hit,points) then boost.hit_awarded=boost.hit_awarded+points\n'
+         '        else boost.hit_seen[index]=nil end'),
+        ('function boost.reward(points) -- WB14 reserve only\n        return mod.wb14.rules.reward(boost.add,points)',
+         'function boost.reward(points)\n        return mod.wb14.recovery.clash(boost,points)'),
+        ('or (kind~="wound"and kind~="clash")or type(event_id)', 'or kind~="clash"or type(event_id)'),
+        ('duration_schema=1,duration=boost.duration(),',
+         'duration_schema=1,duration=boost.duration(),recovery_count=s.recovery_count or 0,'),
+        ('            s.reserve=saved.reserve;s.remaining=saved.remaining;s.duration=duration',
+         '            s.reserve=saved.reserve;s.remaining=saved.remaining;s.duration=duration\n'
+         '            local count=saved.recovery_count\n'
+         '            s.recovery_count=boost.finite(count) and count>=0 and count<=3 and count%1==0 and count or 3'),
+    ])
+
+
+def charge_blade(data, standalone=False):
     """Start at the pinned CB07 bytes. Preserve all combat and payment sites."""
     assert cb.sha(data) == cb.AFTER[ENGINE]
     old = data.decode().replace("\r\n", "\n")
@@ -462,7 +552,7 @@ def charge_blade(data):
          'and mod.wb14.input_weapon_is_current and mod.wb14.driver_input and mod.wb14.driver_input.shield '
          'and mod.wb14.arm_events and mod.wb14.arm_events.bind_cb and mod.wb14.weapon_sdk '
          'and mod.wb14.weapon_sdk.version==mod.wb14.VERSION and mod.wb14.VERSION=="'
-         + VERSION + '" and mod.wb14.PLAYER_BUILD==' + json.dumps(PLAYER_BUILD)
+         + VERSION + '" and mod.wb14.PLAYER_BUILD==' + json.dumps(STANDALONE_BUILD if standalone else PLAYER_BUILD)
          + ',"WB14 L0 player mismatch")\n'
          "mod.player_build=mod.wb14.PLAYER_BUILD\n"
          "mod.wb14_effect_bridge=mod.wb14.arm_events\n"
@@ -536,6 +626,8 @@ def charge_blade(data):
     assert new.count("sdk.hook(") + 1 == old.count("sdk.hook(")
     assert source("player/hunter_effect").count("sdk.hook(") == 1
     assert "WB14_HUD/" not in new
+    if standalone:
+        new = standalone_charge_blade(new)
     anchor = "mod.player_build=mod.wb14.PLAYER_BUILD\n"
     new = cb.edit(new, [(anchor, anchor + f'mod.font_glyphs="{player_font.glyphs(new)}"\n')])
     return new.replace("\n", "\r\n").encode("utf8")
@@ -554,10 +646,12 @@ def original_files(path):
     return locked
 
 
-def catalog(template):
+def catalog(template, standalone=False):
     if template.stat().st_size != 6208:
         raise ValueError("Expected the original 1.15-compatible wp00_eua.user.3 template")
     blob = template.read_bytes()
+    if standalone and cb.sha(blob) == CATALOG:
+        return blob
     if cb.sha(blob) != TEMPLATE:
         raise ValueError("Retail catalog template SHA-256 mismatch")
     old = "Art/VFX/EffectProvider/Weapon/it00/epvr_it00.pfb".encode("utf-16le")
@@ -581,7 +675,7 @@ def public_engine(blob):
     return result
 
 
-def inputs(donor, original=None):
+def inputs(donor, original=None, standalone=False):
     # Verify the complete donor *before* inspecting a name or inflating data.
     # No third-party script is executed. The host comes entirely from source.
     expected = {60568158: cb.HUD_SHA, 40141587: PUBLIC}.get(donor.stat().st_size)
@@ -590,6 +684,8 @@ def inputs(donor, original=None):
     data = donor.read_bytes()
     if cb.sha(data) != expected:
         raise ValueError("Resource donor SHA-256 mismatch")
+    if standalone and expected != PUBLIC:
+        raise ValueError("Standalone needs the verified WB14 v1.2.2-test shared assets")
     locked = original_files(original) if original else None
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
@@ -604,6 +700,10 @@ def inputs(donor, original=None):
             baseline_engine = public_engine(baseline_engine)
             files[RESOURCES[0]] = z.read(RESOURCES[0].replace("l0_bracer115/", ""))
             assert len(files) == 242 and RESOURCES[1] not in files
+            if standalone:
+                files[RESOURCES[0]], additions = player_shared.collect(z, files[RESOURCES[0]], source("player/hud"))
+                assert not files.keys() & additions.keys()
+                files.update(additions)
     assert not locked or not (set(files) | {MAIN, ENGINE, RESOURCES[1]}).intersection(locked)
     # Reproduce the complete CB07 engine chain without consulting the old host.
     assert cb.sha(baseline_engine) == cb.ENGINE_SHA
@@ -612,22 +712,27 @@ def inputs(donor, original=None):
     ref = cb.remove_duplicate_fx(driver)
     assert cb.sha(ref) == cb.CB06[ENGINE]
     engine = cb.wire_effects(cb.add_gesture(ref))
-    scripts = {MAIN: host(), ENGINE: charge_blade(engine)}
+    scripts = {MAIN: host(standalone), ENGINE: charge_blade(engine, standalone)}
     return files, scripts, expected
 
 
-def assemble(donor, original=None, template=None):
-    files, scripts, expected = inputs(donor, original)
+def assemble(donor, original=None, template=None, standalone=False):
+    files, scripts, expected = inputs(donor, original, standalone)
     if expected == PUBLIC and not template:
         raise ValueError("The public build requires --hud-template wp00_eua.user.3")
     if template:
-        files[RESOURCES[1]] = catalog(template)
-    assert len(files) == 243 and set(RESOURCES).issubset(files)
+        files[RESOURCES[1]] = catalog(template, standalone)
+    assert len(files) == 243 + (len(player_shared.INPUTS) if standalone else 0) and set(RESOURCES).issubset(files)
     assert cb.sha(files[RESOURCES[1]]) == CATALOG
     files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
     files.update(scripts)
     files.update(player_registry.extra_assets(ROOT, files))
     assert not any(p.lower().endswith((".dll", ".pak", ".json", ".toml", ".exe")) for p in files)
+    if standalone:
+        files["modinfo.ini"] = (f"name=WB14 L0 Standalone\nversion={STANDALONE_BUILD}\nauthor=WB14 contributors\n"
+                                "description=Charge Blade and Insect Glaive. Requires REFramework and D2D. "
+                                "Optional original Ascendance Long Sword 1.15.\n").encode()
+        return files, scripts
     files["modinfo.ini"] = (f"name=WB14 L0 Player\nversion={PLAYER_BUILD}\nauthor=WB14 contributors\n"
                             "description=Charge Blade and Insect Glaive. Requires the original Ascendance Long Sword 1.15, REFramework and D2D.\n").encode()
     return files, scripts
@@ -646,8 +751,15 @@ def archive(files):
     return data
 
 
-def make(path, original=None, out=OUT, template=None):
-    files, scripts = assemble(path, original, template)
+def make(path, original=None, out=OUT, template=None, standalone=False):
+    files, scripts = assemble(path, original, template, standalone)
+    if standalone:
+        packages = {f"WB14-L0-{STANDALONE_BUILD}.zip": archive(files)}
+        manifest = dict(version=VERSION, player_build=STANDALONE_BUILD, standalone=True,
+                        compatible_donors=[PUBLIC], optional_ascendance=ORIGINAL,
+                        packages=cb.hashes(packages), files=cb.hashes(files),
+                        shared_resources=sorted(player_shared.target(s) for s in player_shared.INPUTS))
+        return write_packages(packages, manifest, out)
     packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files)}
     # The HUD02 patch replaces the pair and its font, never any 1.15 file.
     patch = {**scripts, player_font.FONT: files[player_font.FONT]}
@@ -656,10 +768,14 @@ def make(path, original=None, out=OUT, template=None):
     if not any(b.get("assets") for b in player_registry.BINDINGS.values()):
         packages[f"WB14-L0-{PLAYER_BUILD}-HUD02-update.zip"] = archive(patch)
     hashes = cb.hashes(packages)
-    folder = out / next(iter(hashes.values()))[:12]
-    folder.mkdir(exist_ok=True, parents=True)
     manifest = dict(version=VERSION, player_build=PLAYER_BUILD, compatible_donors=[cb.HUD_SHA, PUBLIC], required_ascendance=ORIGINAL,
                     packages=hashes, before=before, after=cb.hashes(patch), files=cb.hashes(files))
+    return write_packages(packages, manifest, out)
+
+
+def write_packages(packages, manifest, out):
+    folder = out / next(iter(manifest["packages"].values()))[:12]
+    folder.mkdir(exist_ok=True, parents=True)
     packages[MANIFEST] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     for name, blob in packages.items():
         target = folder / name

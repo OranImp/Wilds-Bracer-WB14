@@ -179,12 +179,12 @@ def font_cases(lib, host, engine):
     print("PASS", runtime(lib).lua_implementation, "36 zh/en menu views,", len(required), "atlas codepoints")
 
 
-def player_cases(lib, host, engine):
+def player_cases(lib, host, engine, *, build=player.PLAYER_BUILD):
     font_cases(lib, host, engine)
     total = 0
     for first in (3, 9, 10):
         case(lib, host, engine, first, "settings", read("menu"), BOOT, expected_version=FORMAT,
-             expected_build=player.PLAYER_BUILD)
+             expected_build=build)
         case(lib, host, engine, first, "preferences", read("preferences"), BOOT, """
             local prefsFile="wb14_native2_animation.json"
             local loads,writes=0,0

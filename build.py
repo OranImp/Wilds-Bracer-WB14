@@ -439,7 +439,8 @@ def main():
     ap.add_argument("--l0", "--l0-sdk", action="store_true", help="Build the L0 observation SDK only")
     ap.add_argument("--trace-entry", action="store_true", help="Separate developer SDK with an optional read-only entry counter")
     ap.add_argument("--l0-player", type=Path, metavar="ZIP", help="Build from pinned HUD02 or public v1.2.2-test resources")
-    ap.add_argument("--hud-template", type=Path, help="Unmodified wp00_eua.user.3 (required with public resources)")
+    ap.add_argument("--standalone", action="store_true", help="Include WB14 shared resources and make 1.15 optional")
+    ap.add_argument("--hud-template", type=Path, help="Retail wp00_eua.user.3 or verified WB14 hud.user.3 for standalone")
     ap.add_argument("--ascendance", type=Path, metavar="FMM", help="Also compare all 32 original 1.15 files against the supplied archive")
     ap.add_argument("--weapon", help="Build standalone package for a specific weapon key (e.g. wp10)")
     ap.add_argument("--all", action="store_true", help="Build unified All-Weapons bundle")
@@ -450,13 +451,13 @@ def main():
         if args.l0 or args.weapon or args.all:
             ap.error("--l0-player is a separate target")
         from tools import build_player
-        folder = build_player.make(args.l0_player, args.ascendance, template=args.hud_template)
+        folder = build_player.make(args.l0_player, args.ascendance, template=args.hud_template, standalone=args.standalone)
         print(f"BUILT {folder}")
         for p in sorted(folder.glob("*.zip")):
             print(f"{p.name} sha256={sha256(p.read_bytes())}")
         return
-    if args.ascendance or args.hud_template:
-        ap.error("--ascendance and --hud-template require --l0-player")
+    if args.ascendance or args.hud_template or args.standalone:
+        ap.error("--ascendance, --hud-template and --standalone require --l0-player")
     if args.l0:
         if args.weapon or args.all:
             ap.error("--l0 is a standalone target")
