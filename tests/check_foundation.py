@@ -15,6 +15,7 @@ sys.path[:0] = [str(ROOT), str(ROOT/"tests")]
 import build
 from tools.build_motbank import build_motbank_v4
 import check_player as h
+from check_weapon_sdk import manifests
 from bench.existing import lua51, lua54
 from tools import build_player as player, player_registry as registry
 
@@ -53,7 +54,7 @@ def synthetic(root, hud, asc):
     spec = folder/"player_adapters.json"
     data = json.loads(spec.read_bytes())
     route = {"fixture_route": "driver"}
-    data["adapters"].append(dict(id=key, routes=route, hud="GUI025000",
+    data["adapters"].insert(0, dict(id=key, routes=route, hud="GUI025000",
         permissions=["observe","request","confirm"], bracer_animation="prefer_weapon",
         resources=dict(motion=[bank_id], sound=[], effect=[registry.GAUNTLET+n for n in ("001","020")]),
         evidence=[dict(bank=bank_id,motion=0)]))
@@ -99,6 +100,10 @@ end
             (directory/name).parent.mkdir(parents=True, exist_ok=True)
             (directory/name).write_bytes(data)
         assert registry.extra_assets(root, ()) == assets
+        # Reordered lists with an additional approved weapon must also pass
+        # the real registry and negative tests, with the five original routes.
+        with patch.object(build, "WB14_ROOT", root), patch.object(build, "SRC_DIR", root/"src"):
+            manifests(root)
         for conflict, expected in (({motion}, "conflicting"), (set(), "digest")):
             if not conflict:
                 (directory/bank).write_bytes(b"corrupt")

@@ -21,7 +21,7 @@ GATE = ("blocked invalid_route wrong_route unused past_window activation restart
         "other_weapon swap_back shutdown").split()
 
 
-def manifests():
+def manifests(source=ROOT):
     slots = wb.inspect_slots(build)["slots"]
     assert len(slots) == 14 and all(not s["observer_writes"] for s in slots.values())
     assert slots["wp03"]["player"] == "external_1.15" and slots["wp03"]["routes"] == {}
@@ -30,20 +30,25 @@ def manifests():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         folder = root/"docs/registry"
-        shutil.copytree(ROOT/"docs/registry", folder)
+        shutil.copytree(source/"docs/registry", folder)
         path = folder/"player_adapters.json"
         original = json.loads(path.read_bytes())
-        assert set(registry.load(player.VERSION, root)) == {"wp09", "wp10"}
+        registered = registry.load(player.VERSION, root)
+        assert set(registered) == set(registry.APPROVED) == set(registry.BINDINGS)
+        assert registered["wp09"]["routes"] == {"neutral":"boost", "sword":"driver", "axe":"driver"}
+        assert registered["wp10"]["routes"] == {"gesture":"boost", "spiral":"driver"}
+        ids = [a["id"] for a in original["adapters"]]
+        shield, glaive = ids.index("wp09"), ids.index("wp10")
         cases = [
             (("sdk",), "1.0.0"), (("adapters",), []),
-            (("adapters", 0, "id"), "wp03"), (("adapters", 0, "id"), "wp02"),
-            (("adapters", 0, "hud"), "D2D"), (("adapters", 0, "bracer_animation"), "force_common"),
-            (("adapters", 1, "permissions"), ["write"]), (("adapters", 0, "module"), "../engine.lua"),
-            (("adapters", 1, "routes", "spiral"), "boost"), (("adapters", 1, "resources", "motion"), [9320]),
-            (("adapters", 0, "resources", "effect"), [registry.GAUNTLET+"009"]),
-            (("adapters", 1, "resources", "sound"), [1]), (("adapters", 0, "resources", "sound"), [True]),
-            (("adapters", 1, "resources", "motion"), [9600, 9600]), (("adapters", 0, "resources", "sound"), []),
-            (("adapters", 1, "evidence", 0, "motion"), 999), (("adapters", 0, "evidence"), []),
+            (("adapters", shield, "id"), "wp03"), (("adapters", shield, "id"), "wp02"),
+            (("adapters", shield, "hud"), "D2D"), (("adapters", shield, "bracer_animation"), "force_common"),
+            (("adapters", glaive, "permissions"), ["write"]), (("adapters", shield, "module"), "../engine.lua"),
+            (("adapters", glaive, "routes", "spiral"), "boost"), (("adapters", glaive, "resources", "motion"), [9320]),
+            (("adapters", shield, "resources", "effect"), [registry.GAUNTLET+"009"]),
+            (("adapters", glaive, "resources", "sound"), [1]), (("adapters", shield, "resources", "sound"), [True]),
+            (("adapters", glaive, "resources", "motion"), [9600, 9600]), (("adapters", shield, "resources", "sound"), []),
+            (("adapters", glaive, "evidence", 0, "motion"), 999), (("adapters", shield, "evidence"), []),
             (("adapters",), original["adapters"] * 2),
         ]
 

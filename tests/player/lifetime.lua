@@ -82,7 +82,9 @@ elseif mode=="refused" or mode=="controller" or mode=="bank" then
     assert(not mod.native_hud.instance and not mod.cache.hunter)
 elseif mode=="stress" then
     local n=stats.generation
-    local ids={9,3,1,10}
+    local vacant=0
+    while mod.weapons[vacant] do vacant=vacant+1 end
+    local ids={9,3,vacant,10}
     for i=1,1000 do
         local id=ids[(i-1)%4+1]
         wpType=id
