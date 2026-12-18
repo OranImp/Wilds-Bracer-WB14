@@ -138,7 +138,10 @@ return function(mod)
         if not policy.pay(b.state,prolongRate,reason or "activated",true,permit) then return false end
         st.activations=st.activations+1
         local plugin=mod.active_plugin
-        if plugin and plugin.on_boost_start then pcall(plugin.on_boost_start,mod) end
+        if plugin and plugin.on_boost_start then
+            local ok=pcall(plugin.on_boost_start,mod)
+            if not ok and permit and mod.weapon_sdk then mod.weapon_sdk.presentation_failed(permit) end
+        end
         return true
     end
 

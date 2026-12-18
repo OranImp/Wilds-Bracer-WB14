@@ -91,6 +91,8 @@ python -B build.py --l0-sdk
 
 如需执行战斗动作，先补齐[玩家 SDK 评审清单](../docs/PLAYER_SDK.md#新武器评审清单)。仅注册观察插件不会获得动作写入或付费权限。
 
+编写受信战斗模块前，运行 `python -B tests/check_weapon_sdk.py --example-only`，参照[隔离样例和恢复说明](../docs/PLAYER_SDK.md#可独立运行的演示)。样例不更改实际武器登记。观察清单不能赋予战斗权限。
+
 维护已接入的三把武器时，另读[玩家版说明](../docs/L0_PLAYER.md)。`tests/check_player.py` 验证 G、Z、闪避选项、界面和切换。新观察模块不会自动进入玩家版。
 
 ## 4. 提交和验收

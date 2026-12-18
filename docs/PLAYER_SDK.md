@@ -19,6 +19,10 @@ python -B bench/wb.py inspect wp10
 
 玩家版仍由武器判断招式许可、收刀流程、输入缓冲、适用期限和打断条件。L0 负责本地归属、换装与控制器代次、输入协调、GUI025000、通用护腕和一次性付款许可。保留现有技能、回充与消耗。盾斧一格 100 点、基础 25 秒。虫棍一格 200 点、基础 24 秒。新武器需单独取证。
 
+## 2.x 接口边界
+
+[兼容约定](../bench/CONTRACT.md#2x-兼容承诺)适用于下表中的查询、意图、请求、提交失败、取消和结算调用。新适配器优先用 `request`。保留 rc.3 的 `intent` 和 `offer`，同一次请求二选一。宿主维护的 `sync`、`invalidate`、`authorize`、`paid` 和 `presentation_failed` 仅供内部使用。观察插件无权访问任何玩家对象。
+
 ## 受信接口
 
 [实现](../src/player/weapon_sdk.lua)挂在玩家宿主 `mod.weapon_sdk`。观察回调不接收此对象。单个本地会话最多有一个待确认请求。所有令牌只用于本次调用链，不写文件，不跨武器转交。`current` 读取已绑定的武器账本，和观察包的 `_AscendanceBoostAbility` 检查相互独立。
@@ -28,6 +32,8 @@ python -B bench/wb.py inspect wp10
 | `current(id)` | 返回当前武器、更新序号、会话代次、增幅序号、阶段、储备、剩余秒数和可支付性的标量副本。不可用时返回 `nil, "unavailable"`。 |
 | `intent(id, boost_pressed, driver_pressed)` | 仅由受信输入代码在接受一次新指令时调用。两个按下沿同时到达时优先 `driver`。按住不松的过滤和原始按键到指令的映射归输入模块。 |
 | `offer(intent, route, expires)` | 同一次更新内将意图换成独立回执。路线必须匹配武器和指令。到期时间为武器给出的脚本时钟绝对值。由已验证动作播放器管理有效期时可省略。提交成功不会扣费。 |
+| `request(id, command, route, expires)` | 在同一次更新内申请意图与回执。输入路由已去重的 `command.boost_pressed`、`command.driver_pressed` 为布尔值，省略表示未按下。两键同时到达时驱动优先。成功返回回执，否则返回 `nil, reason`。 |
+| `submit_failed(receipt)` | 动作提交抛错时调用。只有当前匹配的未结算回执可被撤销。返回真表示已处理。旧回执无权干扰新请求。 |
 | `cancel(receipt)` | 请求被拒绝、打断、失效或动作结束时撤销。旧回执不能撤销后来的请求。 |
 | `settle(receipt, route, pay)` | 仅在原武器的进入证据成立后调用。宿主先消耗回执，重新检查本机身份和账本，再调用一次 `pay(permit)`。复制、改写、错路、过期和重入均不得收费。 |
 | `sync()`、`invalidate()` | 由宿主调用。每次更新核对 `p.owns_receipt(receipt, route)` 与原动作是否一致。切换、控制器替换和卸载会使旧指令失效。 |
@@ -41,23 +47,29 @@ python -B bench/wb.py inspect wp10
 ```lua
 local sdk = mod.weapon_sdk
 local function start(weapon, command)
-    local intent = sdk.intent(weapon.id, command.boost_pressed, command.driver_pressed)
-    if not intent then return false end
     local route, expires = weapon.choose_route(command)
-    local token = sdk.offer(intent, route, expires)
-    if not token then return false end
+    local token, reason = sdk.request(weapon.id, command, route, expires)
+    if not token then return false, reason end
     -- Submission may synchronously enter the action.
     weapon.pending = token
-    if not weapon.submit(route) then
-        sdk.cancel(token)
-        if weapon.pending == token then weapon.pending = nil end
+    local ok, accepted = pcall(weapon.submit, route)
+    if not ok or not accepted then
+        if weapon.pending == token then
+            weapon.pending = nil
+            if ok then sdk.cancel(token) else sdk.submit_failed(token) end
+        end
         return false
     end
     return true
 end
 
 local function entered(weapon, token, route)
-    if weapon.pending ~= token or not weapon.matches_entry(route) then return false end
+    if not token or weapon.pending ~= token then return false end
+    if not weapon.matches_entry(route) then
+        weapon.pending = nil
+        sdk.cancel(token)
+        return false
+    end
     weapon.pending = nil
     return sdk.settle(token, route, function(permit)
         return weapon.pay_once(route, permit)
@@ -66,6 +78,25 @@ end
 ```
 
 实装参考[盾斧请求](../src/player/wp09_receipts.lua)、[盾斧付款](../src/player/wp09_payment.lua)、[虫棍动作](../src/player/wp10_receipts.lua)。盾斧使用固定哈希脚本，由[构建器](../tools/build_player.py)逐段校验并进行可逆替换。手柄组合、普通派生、虫棍连段中的无缝增幅和盾斧其他战斗路径继续由既有武器逻辑负责。没有将这些路径统一改写为新路线。
+
+### 可独立运行的演示
+
+运行 `python -B tests/check_weapon_sdk.py --example-only`。它将[示例武器](../tests/player/sdk_example.lua)和一条测试路线放进内存中的宿主副本，模拟动作拒绝、同步进入、延迟回执、重复进入、提交异常、重新按键和切走。示例借用测试账本，不提供真实武器的费用、帧数或动作。现有登记表、玩家包和观察器保持隔离。
+
+武器实现 `owns_receipt(token, route)` 以核对仍在等待的原动作。实现 `on_controller_change()` 清除未确认的输入与动作，不更改已付款的账本。返回 `false` 或抛错表示清理失败。实现 `on_teardown` 释放本武器状态。动作被拒绝、确认前取消及提交抛错应区分处理。同步进入可能先于提交返回，禁止凭提交返回值再次结算。
+
+## 异常与恢复
+
+| 原因或状态 | 处理 |
+|---|---|
+| `invalid_command`、`no_edge`、`unavailable`、`busy` | 检查输入类型、按下沿、控制权、储备和已有请求。未签发回执，不排队补发。 |
+| `refused`、`unmatched`、`expired` | 检查路线、原回执、动作期限、武器和代次。拒绝错误或过期请求，保留无关的有效请求。 |
+| `payment_failed` | 没收到真实付款确认且账本未变。不得自行补扣。普通拒绝和打断无需重载。 |
+| `callback_error`，恢复为 `release_required` | 提交、归属检查或结算回调抛错。只清理本次未付请求，松开按键后可重新按下。付款后回调报错仍返回付款成功，保留扣费与计时。 |
+| `invalidated` | 已离开原会话。不得对新武器执行旧清理或重试。 |
+| `payment_unknown`、`cleanup_error`、`owner_unknown` | 付款未确认但账本变化、清理失败或恢复时无法确认原归属。宿主停止接管，`player.recovery=reload`。保留脱敏诊断，结束该轮，核对同一版的脚本对和备份。不尝试退款、补扣或自动重放。 |
+
+检查 `weapon_sdk.errors` 和 `weapon_sdk.last_error`。后者保留最后一次错误的武器、路线、回执编号、代次、付款前序号、更新号、阶段、原因、付款确认标志和当时的恢复策略。只记录标量。该历史记录不会因下一次成功而消失。`paid=false` 在付款不明时仅表示没有确认。
 
 ## 新武器评审清单
 

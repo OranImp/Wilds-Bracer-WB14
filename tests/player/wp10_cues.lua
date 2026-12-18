@@ -93,11 +93,45 @@ local function callback(who)
     if mode=="switch_hook" then switch(3) end
     assert(hook.post(17)==17)
 end
+local request,requested=mod.weapon_sdk.request,{}
+mod.weapon_sdk.request=function(id,command,route,expires)
+    local ticket,why=request(id,command,route,expires)
+    if ticket then requested[route]=(requested[route] or 0)+1 end
+    return ticket,why
+end
 s.reserve=600
 idle(mode~="holstered" and mode~="stowed_z")
 if mode=="empty" then s.reserve=10 end
 if mode=="reject" or mode=="no_pose" then layerObj.reject=true end
-local z=mode=="z" or mode=="stowed_z" or mode=="ordinary" or mode=="no_pose"
+local attempts=0
+if mode=="submit_error" or mode=="spiral_submit_error" then
+    local play=mod.motion_player.play
+    mod.motion_player.play=function(spec)
+        attempts=attempts+1
+        if attempts==1 then error("fixture submit fault") end
+        return play(spec)
+    end
+end
+local function submission_fault(key)
+    keyState[key]=true;tick(6,.016)
+    local stats=mod.stats.weapon_sdk
+    assert(attempts==1 and stats.last_error.stage=="submit" and not stats.pending)
+    assert(stats.paid==0 and s.serial==0 and s.reserve==600 and cues.starts==0)
+    idle(true)
+    press(key)
+    assert(attempts==2 and stats.paid==1 and s.reserve==400 and s.serial==1)
+end
+if mode=="submit_error" then submission_fault(71);return end
+if mode=="effect_callback_error" then
+    p.on_boost_start=function() error("presentation callback") end
+    press(71)
+    local stats=mod.stats.weapon_sdk
+    assert(stats.last_error.paid and stats.last_error.stage=="after_payment")
+    assert(stats.paid==1 and not stats.pending and s.serial==1 and s.reserve==400)
+    assert(s.phase=="active" and s.remaining>23 and not mod.stats.player.blocked)
+    return
+end
+local z=mode=="spiral_submit_error" or mode=="z" or mode=="stowed_z" or mode=="ordinary" or mode=="no_pose"
 if z then
     local prior=hunterObj.call
     function hunterObj:call(k,...)
@@ -111,6 +145,7 @@ if z then
         end
         return prior(self,k,...)
     end
+    if mode=="spiral_submit_error" then submission_fault(90);return end
     keyState[90]=true;tick(1,.016)
     assert(s.serial==0 and cues.starts==0 and #soundMock.plays==0)
     weaponDrawn=true;keyState[90]=false;tick(9,.016)
@@ -120,7 +155,7 @@ if mode=="empty" or mode=="reject" or mode=="no_pose" then
     return
 end
 assert(s.serial==1 and cues.starts==1 and s.reserve==400,mode.."/"..s.serial.."/"..cues.starts)
-assert(mod.stats.weapon_sdk.paid==1)
+assert(mod.stats.weapon_sdk.paid==1 and requested[z and "spiral" or "gesture"]==1)
 if not silent and not late and not bad then
     assert(cues.opens==1 and #soundMock.plays==2,ba.stats.error or tostring(cues.opens))
     arm_audio(1,false)

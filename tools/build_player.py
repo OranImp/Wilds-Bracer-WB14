@@ -378,14 +378,25 @@ def receipt_driver(text):
     ])
     entry = "    function boost.inputs(input,sample_only)\n"
     neutral = "        boost.neutral=s\n"
+    # Protect the actual gesture / stop request as a unit. Keep the original
+    # code and its early returns, and do not swallow unrelated engine faults.
+    end = text.index("    end\n    -- While the actual Guard request", text.index(neutral))
+    submit = text[text.index(neutral):end]
     finished = "        local s=boost.neutral;boost.neutral=nil;boost.key_claim=nil\n"
     edits = [
         (original, wrapped + source("player/wp09_payment") + "\n"),
         (entry, source("player/wp09_receipts") + "\n" + entry),
-        (neutral, "        if keyboard then\n"
+        (submit, "        if keyboard then\n"
          "            s.wb14_neutral=true\n"
          '            if not mod.driver115.offer(s,"neutral") then return false end\n'
-         "        end\n" + neutral),
+         "        end\n"
+         "        local function submit_neutral()\n" + submit +
+         "        end\n"
+         "        if not keyboard then return submit_neutral() end\n"
+         "        local ok,accepted=pcall(submit_neutral)\n"
+         "        if ok then return accepted end\n"
+         "        if mod.wb14.weapon_sdk.submit_failed(s.wb14_receipt) then return false end\n"
+         "        error(accepted)\n"),
         (finished, finished + "        mod.driver115.cancel_receipt(s)\n"),
         ('boost.pay(s,"neutral")', 'boost.pay(s,"neutral",wb14_entry_proof)'),
     ]
@@ -397,8 +408,10 @@ def receipt_driver(text):
             (anchor, "        mod.driver115.tag(p,i)\n"
              f'        if not mod.driver115.offer(p,"{route}",i) then return false end\n'
              f"        {flow}.pending=p"),
-            (error, f"        if not ok then mod.driver115.cancel_receipt(p);{flow}.pending=nil;error(accepted)end"),
             (rejected, rejected + "\n            mod.driver115.cancel_receipt(p) -- " + route),
+            (error, f"        if not ok then\n            if {flow}.pending==p then {flow}.pending=nil end\n"
+             "            if mod.wb14.weapon_sdk.submit_failed(p.wb14_receipt) then return false end\n"
+             "            error(accepted)\n        end"),
             (f'boost.pay(p,"{route}")', f'boost.pay(p,"{route}",wb14_entry_proof)'),
         ])
     return cb.edit(text, edits)

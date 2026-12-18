@@ -7,6 +7,8 @@
     "current": ["id"],
     "intent": ["id", "boost_pressed", "driver_pressed"],
     "offer": ["token", "route", "expires"],
+    "request": ["id", "command", "route", "expires"],
+    "submit_failed": ["token"],
     "cancel": ["token"],
     "settle": ["token", "route", "pay"]
   },

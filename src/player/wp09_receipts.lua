@@ -15,8 +15,8 @@ do
             if not mod.wb14.valid(chord) or (generation==last_generation and chord==last_chord) then return false end
             last_generation,last_chord=generation,chord
         end
-        local edge=api.intent("wp09",not driver,driver)
-        ticket.wb14_receipt=api.offer(edge,route,ticket.expires)
+        ticket.wb14_receipt=api.request("wp09",{boost_pressed=not driver,driver_pressed=driver},
+            route,ticket.expires)
         return ticket.wb14_receipt~=nil
     end
     function d.cancel_receipt(ticket)
