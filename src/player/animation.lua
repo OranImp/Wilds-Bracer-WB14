@@ -7,7 +7,8 @@ do
     local state={phase="idle",plays=0,rejected=0}
     mod.stats.arm_motion=state
     local sources={}
-    local running,current,enabled,failed
+    local running,current,enabled,failed,started
+    local selected=mod.stats.native2.animation
     local path=chooser.resources().bank:lower()
     local function identity(o)
         if not live(o) then return end
@@ -62,7 +63,8 @@ do
         return true
     end
     local function ready(id)
-        if failed or not current or current.weapon_id~=id or not current.active then return false end
+        if failed or not current or current.weapon_id~=id or not current.active
+            or current.generation~=mod.stats.player.generation then return false end
         return read(id)~=nil
     end
     chooser.provide_common({
@@ -100,6 +102,7 @@ do
         if not running or running.serial~=s.serial then
             if not request(id,key,clip,0) then return false end
             running={key=key,serial=s.serial}
+            started=s.serial;state.serial=s.serial;state.weapon=id
             state.phase="deploy"
         elseif state.phase=="deploy" then
             if clip~=0 then return false end
@@ -118,15 +121,20 @@ do
         local id=register(p)
         local safe=id and s and s.weapon_id==id and s.visible and not s.in_tent and not s.paused
             and mod.cfg.gauntlet_model and not model.has_provider(p)
+            and s.generation==mod.stats.player.generation
         -- Retract only on a normal finish while the same attachment is still
         -- leased. A swap, pause, ownership change or unload never writes a clip.
         if enabled and running and safe and id==enabled and s.serial==running.serial
             and not s.active and (s.phase=="inactive" or s.phase=="ending") then
             local last=state.phase=="loop" and 1 or 0
-            request(id,running.key,last,2)
+            if request(id,running.key,last,2) then
+                state.retracts=(state.retracts or 0)+1
+            else state.rejected=state.rejected+1 end
         end
         model.sync(now,s)
-        if not safe or not s.active or failed then
+        -- A pause or handoff can end the lease without ending the paid
+        -- interval. Never replay its opening on a replacement attachment.
+        if not safe or not s.active or failed or (not running and started==s.serial) then
             if enabled then chooser.release() end
             return
         end
@@ -139,17 +147,31 @@ do
     end
     function mod.sync_bracer(now,s)
         mod.glaive_cues.sync(now,s)
-        local ok,err=pcall(update,now,s)
+        if mod.stats.player.blocked then return end
+        local ok=pcall(update,now,s)
         current=nil
         if not ok then
-            failed=true;state.error=tostring(err);chooser.release()
+            failed=true;state.error="animation_callback";chooser.release()
             model.sync(now,s)
+        end
+        if selected.effective=="unknown" then
+            -- The provider already reported refusal. Never retry it inside
+            -- shutdown, or transfer a live resource into a new session.
+            local player,resources=mod.stats.player,mod.stats.resources
+            player.blocked=player.blocked or "arm."..selected.state
+            player.recovery="reload"
+            resources.failures=resources.failures+1
+            resources.last_failure={stage=player.blocked,weapon=player.active_wp,
+                generation=player.generation,reason=selected.state}
+            mod.teardown_active("animation_failed",false)
         end
     end
     function mod.release_bracer()
-        current=nil
-        chooser.release()
+        current=nil;started=nil;failed=nil
+        local ok=selected.effective=="unknown" and mod.stats.player.blocked~=nil
+        if selected.effective~="unknown" then ok=chooser.release() end
         model.release()
+        return ok
     end
     function mod.player_menu(p)
         -- No provider callbacks or acquisition from inside an ImGui draw.

@@ -39,6 +39,11 @@ return function(mod)
             mod.cache={}
             return
         end
+        if mod.bracer_profiles and mod.stats.player.blocked then
+            if mod.active_plugin then mod.teardown_active("blocked",false) end
+            if mod.status_dirty then mod.save_status() end
+            return
+        end
         run("pause",mod.boost.observe_pause)
         run("input",mod.input.update)
         if mod.weapon_sdk then run("weapon_sdk.sync",mod.weapon_sdk.sync) end

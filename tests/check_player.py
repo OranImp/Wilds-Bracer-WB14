@@ -183,7 +183,7 @@ def player_cases(lib, host, engine):
     for mode in "holstered drawn no_stock reject stale_pose switch pause lost_layer disabled".split():
         case(lib, host, engine, 10, mode, read("gesture"), BOOT)
         total += 1
-    for mode in ("normal own switch native refuse restore_fail late declared visible alien dead lost_parent layers "
+    for mode in ("normal own switch native refuse restore_fail resume yield_recover lost_at_end late declared visible alien dead lost_parent layers "
                  "no_clip foreign_clip shrink reject_clip swap takeover expired replaced restart interrupt last_claim "
                  "dead_has_motion dead_in_layer revoke_motion").split():
         case(lib, host, engine, 10, mode, MODEL + read("animation"))
