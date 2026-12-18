@@ -265,7 +265,11 @@ def cue_cases(lib, host, engine):
     test = cue_fixture()
     for mode in modes:
         case(lib, host, engine, 10, mode, test, BOOT)
-    print("PASS", runtime(lib).lua_implementation, len(modes), "IG audio and effects",
+    advancing = ("ignite", "z", "stowed_z", "expiry", "restart", "ordinary", "delayed", "late_bank", "switch")
+    for mode in advancing:
+        case(lib, host, engine, 10, mode, test, BOOT, cue_clock="advancing")
+    case(lib, host, engine, 10, "z", test, BOOT, cue_clock="rollback")
+    print("PASS", runtime(lib).lua_implementation, len(modes)+len(advancing)+1, "IG audio and effects",
           "packaged engine" if engine else "host bridge")
 
 

@@ -16,7 +16,7 @@ from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
 from tools import player_font, player_registry
 
-PLAYER_BUILD = VERSION + "-hotfix.1" if VERSION == "2.0.0-rc.5" else VERSION
+PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]

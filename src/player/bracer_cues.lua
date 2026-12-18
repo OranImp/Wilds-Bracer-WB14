@@ -90,7 +90,7 @@ local function channel(plugin,profile)
         else heard=r.serial;st.opens=st.opens+1 end
         mod.status_dirty=true
     end
-    function api.sync(now,s)
+    function api.sync(_,s)
         if not last then return end
         if not s or not s.visible or s.weapon_id~=id or s.in_tent or not owner() then
             api.release();return
@@ -100,7 +100,10 @@ local function channel(plugin,profile)
         if mod.stats.player.blocked then return end
         local r=pending
         if not r then return end
-        local age=now-r.time
+        -- Entry or expiry may occur after the tick's timestamp was read.
+        -- Sample at consumption so a same-tick cue is not mistaken for a
+        -- clock rollback. Keep the real rollback and stale cue guards.
+        local age=os.clock()-r.time
         if age<0 or s.serial~=r.serial or mod.stats.player.generation~=r.generation or not attached()
             or (r.closing and s.phase~="inactive") or (not r.closing and not s.active) then
             pending=nil;return

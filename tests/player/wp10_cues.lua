@@ -95,6 +95,24 @@ local function callback(who)
     if mode=="switch_hook" then switch(3) end
     assert(hook.post(17)==17)
 end
+-- The frame timestamp precedes entry confirmation. Real time can advance
+-- within a single update, unlike the default fixed-clock fixture.
+if cue_clock=="advancing" then
+    local frame,elapsed
+    os.clock=function()
+        if frame~=now then frame=now;elapsed=0 end
+        elapsed=elapsed+0.000001
+        return frame+elapsed
+    end
+elseif cue_clock=="rollback" then
+    local sync=mod.sync_bracer
+    function mod.sync_bracer(frame,snapshot)
+        local clock=os.clock
+        if s.serial==1 then os.clock=function()return frame-.001 end end
+        sync(frame,snapshot)
+        os.clock=clock
+    end
+end
 local request,requested=mod.weapon_sdk.request,{}
 mod.weapon_sdk.request=function(id,command,route,expires)
     local ticket,why=request(id,command,route,expires)
@@ -163,6 +181,12 @@ if mode=="empty" or mode=="reject" or mode=="no_pose" then
 end
 assert(s.serial==1 and cues.starts==1 and s.reserve==400,mode.."/"..s.serial.."/"..cues.starts)
 assert(mod.stats.weapon_sdk.paid==1 and requested[z and "spiral" or "gesture"]==1)
+if cue_clock=="rollback" then
+    assert(cues.opens==0 and #soundMock.plays==0 and fx.requests==0 and not fx.serial)
+    tick(8,.016)
+    assert(cues.opens==0 and #soundMock.plays==0 and s.serial==1 and mod.stats.errors==0)
+    return
+end
 if not silent and not late and not bad then
     assert(cues.opens==1 and #soundMock.plays==2,ba.stats.error or tostring(cues.opens))
     arm_audio(1,false)
