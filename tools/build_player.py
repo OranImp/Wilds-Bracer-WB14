@@ -962,7 +962,8 @@ def assemble(donor, original=None, template=None, standalone=False):
     assert not any(p.lower().endswith((".dll", ".pak", ".json", ".toml", ".exe")) for p in files)
     if standalone:
         files["modinfo.ini"] = (f"name=WB14 L0 Standalone\nversion={STANDALONE_BUILD}\nauthor=WB14 contributors\n"
-                                "description=Charge Blade and Insect Glaive. Requires REFramework and D2D. "
+                                "description=Charge Blade and Insect Glaive. Requires REFramework with Loose File Loader. "
+                                "Optional D2D for numbers and the Charge Blade overlay. "
                                 "Optional original Ascendance Long Sword 1.20.\n").encode()
         return files, scripts
     files["modinfo.ini"] = (f"name=WB14 L0 Player\nversion={PLAYER_BUILD}\nauthor=WB14 contributors\n"

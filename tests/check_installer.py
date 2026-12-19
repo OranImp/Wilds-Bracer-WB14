@@ -21,6 +21,8 @@ ENGINE = "reframework/autorun/wb14/wp09_engine.lua"
 CUSTOM = "reframework/data/wb14_all_config.json"
 HUD02_SHA = "b892ab9698d1806af9019dd5bbce445186c8c45b5d80706d8e821f64c43cd1e6"
 RC3_SHA = "1f0ba8db8dce4dacf7f31b9a71f283061910f349a1918cadc2cd26a803cce6c6"
+P0_SHA = "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0"
+PREVIOUS_SHA = "4af631d66c7e5c57ba46817a40d2ac6d22fa8bd586fd70ebc507172f70cdc2e4"
 SENTINELS = {CUSTOM: b"personal", "reframework/autorun/other.lua": b"other", "local.dat": b"keep"}
 
 
@@ -43,11 +45,15 @@ def fixture(base, seed, player):
         with zipfile.ZipFile(home/"duplicates.zip", "w") as z:
             z.writestr("first/reframework-d2d.dll", b"one")
             z.writestr("second/reframework-d2d.dll", b"two")
-    if seed in ("partial", "crash", "conflict", "hud02", "rc3"):
-        complete = seed in ("hud02", "rc3")
+    if seed in ("partial", "crash", "conflict", "hud02", "rc3", "p0", "previous"):
+        complete = seed in ("hud02", "rc3", "p0", "previous")
+        excluded = {"modinfo.ini", "screenshot.png"}
+        if seed == "hud02":
+            # Use only the historical WB14 assets. Never stage its bundled older Long Sword.
+            excluded.update(line[66:] for line in (setup.HERE/"ascendance-1.15.sha256").read_text("ascii").splitlines())
         with zipfile.ZipFile(player) as z:
             for name in z.namelist():
-                if name == "modinfo.ini" or (name == ENTRY and not complete):
+                if name in excluded or (name == ENTRY and not complete):
                     continue
                 dest = game/name
                 setup.require(dest.resolve().is_relative_to(game) and not dest.exists(), name)
@@ -90,18 +96,23 @@ def catalog():
                   "Unreviewed REFramework DLL")
     payload = (setup.HERE/"Payload.cs").read_text("utf8")
     framework = (setup.HERE/"RefBuilds.cs").read_text("utf8")
-    # Setup 1.0.1 remains pinned to the released P0 player while a candidate
-    # is built independently. Verify both identities, including the ZIP bytes
-    # and manifest pins, even on runners without the original artifacts.
-    setup.require((setup.VERSION, setup.PLAYER, setup.MANIFEST, setup.PLAYER_SHA, setup.MANIFEST_SHA) == (
-        "2.0.0-rc.3-hotfix.1", "WB14-L0-2.0.0-rc.3-hotfix.1.zip", "manifest-hotfix.1.json",
-        "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0",
-        "ae33ba04f0d2f9a8365f21ba56dec0c942ffe862e7c2e5e2a311a50c6f23bafd",
-    ), "Unexpected released installer payload")
-    setup.require(build_player.PLAYER_BUILD != setup.VERSION and build_player.MANIFEST != setup.MANIFEST,
-                  "Local candidate overlaps the released setup identity")
+    # Exercise the catalog on CI without embedding local game files or requiring Windows.
+    setup.require((setup.SETUP_VERSION, setup.VERSION, setup.PLAYER, setup.MANIFEST, setup.PLAYER_SHA,
+                   setup.MANIFEST_SHA, setup.OPTIONAL_ASC, setup.ASC_INDEX) == (
+        "1.1.0", "2.0.0-rc.6-hotfix.9", "WB14-L0-2.0.0-rc.6-hotfix.9.zip", "manifest.json",
+        "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e",
+        "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33",
+        "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9",
+        "b8efe8a09daaf03c38f3d5624eb84742dbe40c07e3ad3e12715e19d1fcc1dec0",
+    ), "Unexpected installer payload")
+    setup.require(build_player.STANDALONE_BUILD == setup.VERSION and build_player.PLAYER_BUILD != setup.VERSION,
+                  "Installer must use the standalone player")
+    index = (setup.HERE/"ascendance-1.20.sha256").read_text("ascii").encode("ascii")
+    setup.require(setup.sha(index) == setup.ASC_INDEX and len(index.splitlines()) == 34, "Changed 1.20 index")
     setup.require(all(value in payload for value in (setup.VERSION, setup.PLAYER_SHA, setup.MANIFEST_SHA,
-                                                   setup.ASC_INDEX, build_player.ORIGINAL)), "Different EXE pins")
+                                                   setup.ASC_INDEX, setup.OPTIONAL_ASC)), "Different EXE pins")
+    setup.require(setup.SETUP_VERSION + "+player." + setup.VERSION in (setup.HERE/"Program.cs").read_text("utf8"),
+                  "Different assistant version")
     setup.require(setup.REF_TABLE in framework, "Different runtime REF catalog")
     print("PASS offline installer catalog, 175 Nightly identities, 2 verified DLLs and release pins")
 
@@ -117,6 +128,13 @@ def check(args):
     if args.rc3:
         setup.require(setup.sha(args.rc3.read_bytes()) == RC3_SHA, "Unexpected original rc.3 input")
         cases.insert(1, "rc3")
+    for label, expected in (("p0", P0_SHA), ("previous", PREVIOUS_SHA)):
+        source = getattr(args, label)
+        if source:
+            setup.require(setup.sha(source.read_bytes()) == expected, "Unexpected input " + label)
+            cases.insert(1, label)
+    if deps:
+        cases.insert(1, "independent")
     if args.hud02:
         setup.require(setup.sha(args.hud02.read_bytes()) == HUD02_SHA, "Unexpected HUD02 input")
         cases.insert(1, "hud02")
@@ -130,9 +148,9 @@ def check(args):
         setup.compile_exe(test, player, manifest, ROOT/"tests/installer/Tests.cs")
         for case in cases:
             base = work/case
-            source = {"hud02": args.hud02, "rc3": args.rc3}.get(case, player)
+            source = getattr(args, case) if case in ("rc3", "hud02", "p0", "previous") else player
             home, game = fixture(base, case, source)
-            if case == "rc3":
+            if case in ("rc3", "p0", "previous"):
                 before = snapshot(game)
             if case == "framework" and deps:
                 # Keep the real DLL but contradict its revision in an isolated archive.
@@ -146,23 +164,23 @@ def check(args):
                     archive.writestr("dinput8.dll", dll)
                     archive.writestr("reframework_revision.txt", "a"*40)
             if case == "hud02":
-                setup.require(len(snapshot(game)) == 933 + len(SENTINELS) + 2, "Unexpected HUD02 runtime files")
+                setup.require(len(snapshot(game)) == 902 + len(SENTINELS) + 2, "Unexpected HUD02 runtime files")
                 if deps:
                     subprocess.run([test, home, game, "prepare", *deps], check=True, cwd=base, timeout=240)
                 before = snapshot(game)
             for mode in ([case, "recover"] if case == "crash" else [case]):
-                extra = deps if mode in ("full", "hud02", "framework") else []
+                extra = deps if mode in ("full", "hud02", "framework", "independent") else []
                 start = time.monotonic()
                 p = subprocess.run([test, home, game, mode, *extra], cwd=base, timeout=420)
                 setup.require(p.returncode == (73 if mode == "crash" else 0), f"{mode} failed ({p.returncode})")
                 print(f"{mode} {time.monotonic()-start:.1f}s", flush=True)
             setup.require(not list(game.rglob("*.tmp")), "Incomplete transaction")
-            if case == "rc3":
-                setup.require(snapshot(game) == before, "rc.3 one-file update restore mismatch")
-                print("PASS original rc.3 upgrade and byte-exact restore", flush=True)
+            if case in ("rc3", "p0", "previous"):
+                setup.require(snapshot(game) == before, case + " update restore mismatch")
+                print("PASS", case, "upgrade and byte-exact restore", flush=True)
             if case == "hud02":
                 setup.require(snapshot(game) == before, "HUD02 restore mismatch")
-                print("PASS all 933 HUD02 runtime files and fixture sentinels restored", flush=True)
+                print("PASS 902 HUD02 files without older provider and fixture sentinels restored", flush=True)
             if case == "junction":
                 setup.require(not list((base/"outside").iterdir()), "Junction traversal")
                 os.rmdir(game/"reframework")  # Remove only the test junction, never its target.
@@ -182,7 +200,7 @@ if __name__ == "__main__":
     select = ap.add_mutually_exclusive_group(required=True)
     select.add_argument("--player", type=Path)
     select.add_argument("--catalog-only", action="store_true", help="Offline cross-platform release and REF check")
-    for flag in ("manifest", "ascendance", "ref", "d2d", "hud02", "rc3"):
+    for flag in ("manifest", "ascendance", "ref", "d2d", "hud02", "rc3", "p0", "previous"):
         ap.add_argument("--"+flag, type=Path)
     ap.add_argument("--preview", action="store_true", help="Also render and verify editable directory UI")
     options = ap.parse_args()

@@ -12,12 +12,13 @@ namespace WB14.Setup
 {
     internal sealed class Payload
     {
-        internal const string Version = "2.0.0-rc.3-hotfix.1";
-        internal const string PlayerSha = "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0";
-        internal const string ManifestSha = "ae33ba04f0d2f9a8365f21ba56dec0c942ffe862e7c2e5e2a311a50c6f23bafd";
+        internal const string Version = "2.0.0-rc.6-hotfix.9";
+        internal const string PlayerSha = "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e";
+        internal const string ManifestSha = "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33";
+        internal const string P0MainSha = "9c3a228a38151fdb0f645905794d23a6b4bea8bb16fb40a11f595ebf61d9f6aa";
         internal const string InitialMainSha = "1806ed6813ba22d7d720d5d28f518e0396577f2f4b6313c56ad7040a5fc07bb3";
-        internal const string AscSha = "1a7d27e2297ce00ce586fe4876a4e16b23a692e5fdad096fe12465416c47965b";
-        internal const string IndexSha = "7aedef6ff397ffdce44e18f7a013b44192c8474b2f3b12ce9454be7ac84c86cf";
+        internal const string AscSha = "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9";
+        internal const string IndexSha = "b8efe8a09daaf03c38f3d5624eb84742dbe40c07e3ad3e12715e19d1fcc1dec0";
         internal const string D2DHash = "0b64586c8e7903eb9cabd4b5c30c0544b528e3898aed9e44cb8f37e14246aa94";
         internal const string Main = "reframework/autorun/wb14_all_weapons_boost.lua";
         internal const string Engine = "reframework/autorun/wb14/wp09_engine.lua";
@@ -48,7 +49,8 @@ namespace WB14.Setup
                 Guard.Utf8.GetString(Resource("manifest.json", ManifestSha)));
             var hashes = (Dictionary<string, object>) manifest["files"];
             Guard.Require((string) manifest["player_build"] == Version &&
-                              (string) manifest["required_ascendance"] == AscSha,
+                              (bool) manifest["standalone"] && !manifest.ContainsKey("required_ascendance") &&
+                              (string) manifest["optional_ascendance"] == AscSha,
                           "玩家版清单版本不同。");
             foreach (var line in Guard.Utf8.GetString(Resource("asc.sha256", IndexSha)).Split('\n'))
             {
@@ -74,7 +76,7 @@ namespace WB14.Setup
                     Data.Add(p, content);
                 }
             }
-            Guard.Require(Files.Count == 245 && hashes.Count == 246 && Asc.Count == 30 &&
+            Guard.Require(Files.Count == 281 && hashes.Count == 282 && Asc.Count == 34 &&
                               Files.ContainsKey(Main) && Files.ContainsKey(Engine),
                           "安装包不完整。");
         }
@@ -88,23 +90,23 @@ namespace WB14.Setup
                 return bytes;
             }
         }
-        // Only extract manifest entries from the exact 1.15 FMM archive into memory.
+        // Only extract manifest entries from the exact 1.20 FMM archive into memory.
         // No archive path is ever turned into a write destination.
         internal Dictionary<string, byte[]> AscSource(string path, Log log)
         {
-            var raw = Guard.ReadAll(path, 43368907);
+            var raw = Guard.ReadAll(path, 43403111);
             string hash = Guard.Hash(raw);
-            log.Write("1.15 来源 " + path + " SHA-256 " + hash);
-            Guard.Require(hash == AscSha, "请选择原作者未经改动的 Ascendance Long Sword 1.15 FMM ZIP。");
+            log.Write("1.20 来源 " + path + " SHA-256 " + hash);
+            Guard.Require(hash == AscSha, "请选择原作者未经改动的 Ascendance Long Sword 1.20 FMM ZIP。");
             var parts = new Dictionary<string, byte[]>();
             using (var z = new ZipArchive(new MemoryStream(raw, false), ZipArchiveMode.Read))
             {
                 foreach (var e in Asc)
                 {
                     var entry = z.GetEntry("Ascendance Long Sword/" + e.Key);
-                    Guard.Require(entry != null, "1.15 缺少文件 " + e.Key);
+                    Guard.Require(entry != null, "1.20 缺少文件 " + e.Key);
                     var bytes = Unpack(entry, 64 * 1024 * 1024);
-                    Guard.Require(Guard.Hash(bytes) == e.Value, "1.15 文件校验失败 " + e.Key);
+                    Guard.Require(Guard.Hash(bytes) == e.Value, "1.20 文件校验失败 " + e.Key);
                     parts.Add(e.Key, bytes);
                 }
             }

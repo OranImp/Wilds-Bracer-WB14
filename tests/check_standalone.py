@@ -343,6 +343,8 @@ def artifacts(folder, protected):
     assert not any(n.startswith(("natives/stm/gui/", "natives/stm/art/", "natives/stm/gamedesign/"))
                    or n.endswith((".pak", ".dll", ".json", ".toml")) for n in files)
     assert b"Requires the original" not in files["modinfo.ini"]
+    assert b"REFramework with Loose File Loader" in files["modinfo.ini"]
+    assert b"Optional D2D" in files["modinfo.ini"]
     assert set(manifest["shared_resources"]) == shared.resource_names()
     assert len(files) == 282 and not set(protected.values()).intersection(sha(data) for data in files.values())
     assert sha(files[p.RESOURCES[1]]) == p.CATALOG

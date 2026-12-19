@@ -46,7 +46,7 @@ namespace WB14.Setup
                     text.AppendLine("无法建立日志 " + ex);
                 }
             }
-            Write("WB14 安装助手 1.0.1 · 玩家版 " + Payload.Version + "  |  " + Environment.OSVersion +
+            Write("WB14 安装助手 1.1.0 · 玩家版 " + Payload.Version + "  |  " + Environment.OSVersion +
                   "  |  CLR " + Environment.Version + "  |  64 位进程 " + Environment.Is64BitProcess + "  |  " +
                   DateTimeOffset.Now.ToString("o"));
         }
@@ -187,7 +187,9 @@ namespace WB14.Setup
         }
         internal static void PublishNew(string dest, byte[] bytes)
         {
-            string temp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            // Keep the atomic rename on this volume without appending another
+            // 37 characters to a SHA-256 backup or journal filename.
+            string temp = Path.Combine(Path.GetDirectoryName(dest), "wb14-" + Guid.NewGuid().ToString("N") + ".tmp");
             Guard.NewFile(temp, bytes);
             Guard.Require(!Guard.Probe(dest, false), "目标文件已出现 " + dest);
             File.Move(temp, dest);

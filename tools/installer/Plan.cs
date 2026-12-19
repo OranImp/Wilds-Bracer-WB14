@@ -50,7 +50,7 @@ namespace WB14.Setup
         internal readonly List<string> Blocks = new List<string>();
         internal readonly List<string> Notes = new List<string>();
         internal int Matches, Missing, Different, Managed, AscMatches, Dependencies, Conflicts, Kept;
-        internal bool Running, Pending;
+        internal bool Running, Pending, OptionalWarning;
         internal bool CanRun
         {
             get {
@@ -82,8 +82,8 @@ namespace WB14.Setup
         internal string Summary
         {
             get {
-                return "玩家文件 " + Matches + "/245    缺失 " + Missing + "    不同 " + Different + "    前置 " +
-                       Dependencies + "/4    冲突 " + Conflicts;
+                return "玩家文件 " + Matches + "/" + Pack.Files.Count + "    缺失 " + Missing +
+                       "    不同 " + Different + "    必需前置 " + Dependencies + "/2    冲突 " + Conflicts;
             }
         }
         internal string Title
@@ -91,10 +91,11 @@ namespace WB14.Setup
             get {
                 if (Pending) return "上次操作未完成";
                 if (Conflicts > 0) return "发现重复入口";
-                if (Missing == 245) return "尚未安装 WB14";
-                if (Matches != 245) return "玩家文件需要检查";
-                if (Dependencies != 4) return "玩家包完整，请检查前置";
+                if (Missing == Pack.Files.Count) return "尚未安装 WB14";
+                if (Matches != Pack.Files.Count) return "玩家文件需要检查";
+                if (Dependencies != 2) return "玩家包完整，请检查前置";
                 if (VersionWarning) return "文件完整，请核对框架版本记录";
+                if (OptionalWarning) return "底座完整，请核对可选组件";
                 return "全部文件核验通过";
             }
         }
@@ -219,6 +220,7 @@ namespace WB14.Setup
                 bool absent = hash == Guard.Missing;
                 bool same = hash == Pack.Files[key];
                 bool initial = key == Payload.Main && hash == Payload.InitialMainSha;
+                bool p0 = key == Payload.Main && hash == Payload.P0MainSha;
                 if (same)
                     Matches++;
                 else if (absent)
@@ -229,10 +231,12 @@ namespace WB14.Setup
                     same      ? "一致"
                     : absent  ? "缺失"
                     : initial ? "初版 rc.3"
+                    : p0      ? "rc.3 修复版"
                               : "内容不同",
                     same ? Level.Good : Level.Problem,
                     same      ? (owners.ContainsKey(key) ? "由助手管理" : "已有同版本文件，默认保留")
                     : initial ? "缺少盾斧加载修复。请在修复选项允许备份并替换，再安装。"
+                    : p0      ? "旧测试版。升级将替换两份脚本、字体并补齐独立资源。"
                     : absent  ? "可从内置玩家包补齐"
                               : "可能是旧版或手动修改。确认后备份再替换。");
                 if (Options.Mode != Mode.Install || same) continue;
@@ -248,7 +252,7 @@ namespace WB14.Setup
                                   "原始备份不可用，停止修复 " + key);
                 Schedule(key, Pack.Data[key], absent ? "补齐玩家文件" : "备份并替换");
             }
-            if (Options.Mode == Mode.Install && Dependencies != 4)
+            if (Options.Mode == Mode.Install && Dependencies != 2)
                 Notes.Add("缺少或未核验的前置见检查结果。安装玩家包并不保证这些前置可用。");
             if (Options.Mode != Mode.Uninstall) return;
             if (Options.IncludeExisting &&
@@ -302,38 +306,46 @@ namespace WB14.Setup
         {
             bool fix = Options.Mode == Mode.Dependencies || Options.Mode == Mode.Install;
             var wanted = new List<string>();
-            bool variant = false;
+            var different = new List<string>();
+            bool hasProvider = false;
             foreach (var item in Pack.Asc.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
                 string h = Observe(item.Key, item.Value);
+                // hid.dll and UserDataExtension can be shared by unrelated mods.
+                if (h != Guard.Missing && item.Key.IndexOf("AscendanceLongSword", StringComparison.OrdinalIgnoreCase) >= 0)
+                    hasProvider = true;
                 bool ok = h == item.Value;
                 if (ok)
                     AscMatches++;
                 else if (h == Guard.Missing)
                     wanted.Add(item.Key);
-                else if (!item.Key.EndsWith(".toml") && !item.Key.EndsWith(".json"))
-                    variant = true;
-                if (!ok)
-                    Add("太刀 1.15", item.Key, h == Guard.Missing ? "缺失" : "内容不同",
-                        h == Guard.Missing ? Level.Problem : Level.Warning,
-                        h == Guard.Missing ? "可从原作者 1.15 FMM ZIP 补齐"
-                                           : "保留当前文件。配置可能经过自定义，请核对版本。");
-            }
-            if (AscMatches == 30) Dependencies++;
-            Add("前置", "Ascendance Long Sword 1.15", AscMatches + "/30",
-                AscMatches == 30   ? Level.Good
-                : wanted.Count > 0 ? Level.Problem
-                                   : Level.Warning,
-                "不检查管理器的预览图和 modinfo.ini。");
-            if (fix && !String.IsNullOrEmpty(Options.Asc) && wanted.Count != 0)
-            {
-                if (variant)
-                    Block("太刀已有二进制文件与 1.15 不一致。请先核对来源，避免混装。");
                 else
+                    different.Add(item.Key);
+            }
+            bool complete = AscMatches == Pack.Asc.Count;
+            OptionalWarning = hasProvider && !complete;
+            Add("前置", "Ascendance Long Sword 1.20（可选）",
+                hasProvider ? AscMatches + "/" + Pack.Asc.Count : "未安装",
+                complete ? Level.Good : hasProvider ? Level.Warning : Level.Info,
+                complete ? "完整 1.20 文件均已核验。"
+                         : hasProvider ? "请核对版本与自定义配置，已有文件将保留。"
+                                       : "盾斧和操虫棍无需太刀。太刀扩展需要完整 1.20。");
+            if (hasProvider)
+            {
+                foreach (var file in wanted)
+                    Add("太刀 1.20", file, "缺失", Level.Warning, "其余文件全部匹配时，可从 1.20 FMM ZIP 补齐。");
+                foreach (var file in different)
+                    Add("太刀 1.20", file, "内容不同", Level.Warning, "保留现有文件。请核对版本及个人修改。");
+            }
+            if (fix && !String.IsNullOrEmpty(Options.Asc) && !complete)
+            {
+                if (different.Count > 0)
+                    Block("已有文件与太刀 1.20 不同，请先核对来源与自定义配置，或清空太刀来源只安装底座。");
+                else if (wanted.Count > 0)
                 {
                     var contents = Pack.AscSource(Options.Asc, Trace);
                     foreach (string item in wanted)
-                        Schedule(item, contents[item], "补齐太刀前置");
+                        Schedule(item, contents[item], "补齐可选太刀 1.20");
                 }
             }
             InspectFramework(fix ? Options.Ref : null);
@@ -363,14 +375,13 @@ namespace WB14.Setup
             bool missing = hash == Guard.Missing;
             bool known = Payload.Known(key, hash);
             bool other = !missing && !known && Guard.IsNative(Context.Destination(key), true);
-            if (known) Dependencies++;
-            var level = known ? Level.Good : Level.Warning;
-            string status = known ? "已核验" : missing ? "缺失" : other ? "版本未核验" : "格式异常";
+            OptionalWarning |= !missing && !known;
+            var level = known ? Level.Good : missing ? Level.Info : Level.Warning;
+            string status = known ? "已核验" : missing ? "未安装" : other ? "版本未核验" : "格式异常";
             Add("前置", title, status, level,
-                key + "  ·  " +
-                    (known     ? "文件摘要匹配 " + hash.Substring(0, 12)
-                     : missing ? "可选择本地 DLL 或 ZIP 补齐"
-                               : "保留现有 DLL，请按原作者说明核对。"));
+                missing ? "用于数字与盾斧覆盖层，可选择本地 DLL 或 ZIP。"
+                        : known ? key + "  ·  摘要匹配 " + hash.Substring(0, 12)
+                                : "保留现有 DLL，请核对文件 " + key);
             if (String.IsNullOrEmpty(source)) return;
             if (missing)
                 Schedule(key, Payload.Library(source, key, Trace), "补齐 " + title);
