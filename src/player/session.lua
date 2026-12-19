@@ -3,6 +3,31 @@
 do
     local stats={swaps=0,active_wp=-1,active_name="None",generation=0}
     mod.stats.player=stats
+    -- Receipts for equipment changes use the existing release gate. Keep
+    -- only the last sample per weapon and WB14 command, never physical keys.
+    local previous_weapon,held
+    function mod.sample_handoff(boost,driver,released)
+        local p=mod.active_plugin
+        local sdk=mod.stats.weapon_sdk
+        if previous_weapon and p and p.id~=previous_weapon and (p.wp_type==9 or p.wp_type==10) then
+            if not held and (boost or driver) then
+                held={from=previous_weapon,weapon=p.id,generation=stats.generation,
+                    kind=boost and (driver and "both" or "boost") or "driver",
+                    offered=sdk.offered,paid=sdk.paid,frames=0}
+                stats.handoffs=stats.handoffs or {}
+                stats.handoffs[p.id.."_"..held.kind]=held
+                mod.status_dirty=true
+            end
+            if held then
+                if released then
+                    held.release_offered=sdk.offered
+                    held.release_paid=sdk.paid
+                    mod.status_dirty=true
+                elseif boost or driver then held.frames=held.frames+1 end
+            end
+        end
+        if released then previous_weapon=nil;held=nil end
+    end
     mod.weapons={}
     mod.cache={}
     local function live(o)
@@ -122,7 +147,11 @@ do
         mod.input.last_action_addr=nil;mod.input.last_action_short=nil
         mod.input.self_request_until=0
         cleanup("dodge.clear",mod.dodge_delay.clear)
-        if prev then mod.hotkey.release_required=true end
+        held=nil
+        if prev then
+            previous_weapon=prev.id
+            mod.hotkey.release_required=true
+        end
     end
     function mod.teardown_active(reason,keep)
         if stats.leaving then return end

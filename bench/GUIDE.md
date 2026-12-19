@@ -2,7 +2,7 @@
 
 ## 1. 选对基线
 
-查看[武器登记](../docs/registry/weapons.csv)和现有 Issue，先核对本地猎人的 `get_WeaponType()`。开发基线为 [L0 观察 SDK 2.0.0-rc.5](../docs/L0_SDK.md)。从上游最新 `main` 派生功能分支，向 `main` 提交草稿 PR。使用当前检出的工具。旧 bench 分支的生成器会走 SDK 1.x。
+查看[武器登记](../docs/registry/weapons.csv)和现有 Issue，先核对本地猎人的 `get_WeaponType()`。开发基线为 [L0 观察 SDK 2.0.0](../docs/L0_SDK.md)。从上游最新 `main` 派生功能分支，向 `main` 提交草稿 PR。使用当前检出的工具。旧 bench 分支的生成器会走 SDK 1.x。
 
 在自己的 Fork 中设置好 upstream 后执行以下示例。将 wp00 和 sample 替换为已核实的编号及英文短名。已有模块直接修改，勿再次生成。
 
@@ -17,7 +17,7 @@ python -B bench/wb.py inspect
 python -B bench/wb.py demo
 ```
 
-保存 `git rev-parse HEAD` 输出的基线 SHA。两个版本都应为 `2.0.0-rc.5`。`demo` 在临时目录选择空闲编号，生成观察器并验证打包入口。若缺少 `src/native2/sdk.lua` 或看见生成器改动 `test_wb14.py`，请先检查分支和工具版本。
+保存 `git rev-parse HEAD` 输出的基线 SHA。两个版本都应为 `2.0.0`。`demo` 在临时目录选择空闲编号，生成观察器并验证打包入口。若缺少 `src/native2/sdk.lua` 或看见生成器改动 `test_wb14.py`，请先检查分支和工具版本。
 
 ## 2. 生成观察器
 
@@ -53,7 +53,7 @@ python -B bench/wb.py check wp00
 
 ### 迁移已有观察器
 
-已有 alpha.2、rc.2、rc.3 或 rc.4 插件时，先在保留原作者提交的开发分支上同步 rc.5 工具。以下以 wp00 为例。命令只处理已有清单，不创建插件。先审阅模块和测试，再做本地回归。
+已有 alpha.2、rc.2、rc.3、rc.4 或 rc.5 插件时，先在保留原作者提交的开发分支上同步 2.0.0 工具。以下以 wp00 为例。命令只处理已有清单，不创建插件。先审阅模块和测试，再做本地回归。
 
 ```powershell
 python -B bench/wb.py migrate wp00 --dry-run
@@ -63,13 +63,13 @@ python -B bench/wb.py check wp00
 python -B bench/kit.py audit
 ```
 
-`migrate` 保留模块、诊断、编码、换行和字段顺序，只改目标清单的 `sdk` 字段。rc.3 与 rc.4 可保留独立诊断。alpha.2 或 rc.2 中声明诊断会被拒绝，应先核对来源。重复执行不再写入。它会检查编号、GUI025000、动画声明、模块归属与接口，不执行插件。如有多个旧清单，逐个迁移后再运行 `check` 和 `audit`。清单版本仍须精确匹配。alpha.1 或 1.x 先按[接口约定](CONTRACT.md)人工移植，不能只改版本号。
+`migrate` 保留模块、诊断、编码、换行和字段顺序，只改目标清单的 `sdk` 字段。rc.3、rc.4 与 rc.5 可保留独立诊断。alpha.2 或 rc.2 中声明诊断会被拒绝，应先核对来源。重复执行不再写入。它会检查编号、GUI025000、动画声明、模块归属与接口，不执行插件。如有多个旧清单，逐个迁移后再运行 `check` 和 `audit`。清单版本仍须精确匹配。alpha.1 或 1.x 先按[接口约定](CONTRACT.md)人工移植，不能只改版本号。
 
 记录中保留原始来源、版本与验证范围。补测 G 直接增幅和 Z 增幅出招的输入沿、收刀、重开、换武器、丢帧及失效引用。`sample.serial` 为空时停止依赖激活序号的判定。跨帧比较动作还要检查 `sample.motion_continuous`。日志里记录输入不代表武器已经发动。
 
 ### 正式版升级演练
 
-在独立的临时检出中把 `build.py` 的 `L0_VERSION` 和受信玩家登记表的 `sdk` 同步为 `2.0.0`。复核诊断格式后单独更新 `bench/sdk_status.py` 的 `FORMAT`。逐个预览、迁移观察清单，保留原模块与诊断代码。运行下方检查及玩家版构建，确认两份 Lua 版本一致。不要改动已发布包的哈希和安装助手。正式版演练产物仅在临时目录中使用。
+当前 `build.py`、玩家登记表、观察清单和 `bench/sdk_status.py` 的默认格式已统一为 `2.0.0`。升级已有插件时只迁移它自己的清单。用 `python -B tests/check_sdk_migration.py` 在临时副本演练旧版直升、逐级迁移、重复执行与写入冲突。`python -B tests/check_installer.py --catalog-only` 核对玩家构建号、安装助手版本和内置摘要。保留已发布包的清单与摘要。
 
 ## 3. 验证实际打包入口
 
@@ -90,7 +90,7 @@ python -B build.py --l0-sdk
 
 - `check` 解开临时生成的 L0 包，在 Lua 5.1 和 5.4 执行同一份 autorun 脚本，验证武器归属、接口版本、输入隔离、无额外结算、能力缺失、暂停、帐篷、切到操虫棍、切回和卸载。插件用例可用 `p.observation`、`ability`、`keyState`、`padState`、`tick(n,dt)`。只改模拟输入和能力，不能改真实储备。
 - `audit` 检查所有清单和候选用例。只加入旧注册表、孤立模块、错误版本、旧 HUD 或旧 API 均应失败。CI 的负向测试会打印预期的 `PASS rejected`。
-- 构建结果为 `dist/WB14-L0-SDK-2.0.0-rc.5.zip`，只有 modinfo 和统一观察脚本，不需要旧包素材。勿使用旧独立武器构建命令验证新增插件。已有武器兼容测试见 [EXISTING](EXISTING.md)。
+- 构建结果为 `dist/WB14-L0-SDK-2.0.0.zip`，只有 modinfo 和统一观察脚本，不需要旧包素材。勿使用旧独立武器构建命令验证新增插件。已有武器兼容测试见 [EXISTING](EXISTING.md)。
 
 `check_cb07.py` 是现有盾斧的独立模拟，无需 HUD02 原包。新增二代观察器不能依赖盾斧引擎、兼容包或它的动作与特效回调。
 

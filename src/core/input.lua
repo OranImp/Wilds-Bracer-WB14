@@ -143,6 +143,14 @@ return function(mod)
         for _,fn in ipairs(inp.listeners) do
             pcall(fn,cat,idx,short)
         end
+        -- The chord grace period can straddle a forced action. Retire the
+        -- previous edge before a key-up can turn it into a fresh request.
+        local p=mod.active_plugin
+        if short and (inp.pending_boost or inp.buf) and p and p.interrupt_buffer
+            and p.interrupt_buffer(cat,idx,short) then
+            inp.pending_boost=nil;inp.buf=nil
+            inp.stats.cancelled=inp.stats.cancelled+1
+        end
         if os.clock()<=inp.self_request_until then return end
         inp.clear_ex_window()
         local keep=false
@@ -469,6 +477,7 @@ return function(mod)
             if not boost_down and not driver_down and not reset_down and not pad_boost and not pad_driver then
                 mod.hotkey.release_required=false
             end
+            if mod.sample_handoff then mod.sample_handoff(boost_down,driver_down,not mod.hotkey.release_required) end
             sync_prev(cur)
             return
         end

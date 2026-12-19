@@ -22,7 +22,12 @@ CUSTOM = "reframework/data/wb14_all_config.json"
 HUD02_SHA = "b892ab9698d1806af9019dd5bbce445186c8c45b5d80706d8e821f64c43cd1e6"
 RC3_SHA = "1f0ba8db8dce4dacf7f31b9a71f283061910f349a1918cadc2cd26a803cce6c6"
 P0_SHA = "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0"
-PREVIOUS_SHA = "4af631d66c7e5c57ba46817a40d2ac6d22fa8bd586fd70ebc507172f70cdc2e4"
+PRIOR = {
+    "rc3": RC3_SHA, "p0": P0_SHA,
+    "previous": "4af631d66c7e5c57ba46817a40d2ac6d22fa8bd586fd70ebc507172f70cdc2e4",
+    "hotfix9": "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e",
+    "hotfix10": "fb1645641a660fe378fa1c2d39363da41913c1f489faccd42d15a8252aaa44e0",
+}
 SENTINELS = {CUSTOM: b"personal", "reframework/autorun/other.lua": b"other", "local.dat": b"keep"}
 
 
@@ -45,8 +50,8 @@ def fixture(base, seed, player):
         with zipfile.ZipFile(home/"duplicates.zip", "w") as z:
             z.writestr("first/reframework-d2d.dll", b"one")
             z.writestr("second/reframework-d2d.dll", b"two")
-    if seed in ("partial", "crash", "conflict", "hud02", "rc3", "p0", "previous"):
-        complete = seed in ("hud02", "rc3", "p0", "previous")
+    complete = seed in PRIOR or seed in ("hud02", "managed9")
+    if complete or seed in ("partial", "crash", "conflict"):
         excluded = {"modinfo.ini", "screenshot.png"}
         if seed == "hud02":
             # Use only the historical WB14 assets. Never stage its bundled older Long Sword.
@@ -83,6 +88,7 @@ def snapshot(game):
 
 def catalog():
     """Keep the offline version list separate from the much smaller allowlist."""
+    from bench.sdk_status import FORMAT
     from tools import build_player
     table = {}
     for line in setup.framework_table().decode("ascii").splitlines():
@@ -97,22 +103,39 @@ def catalog():
     payload = (setup.HERE/"Payload.cs").read_text("utf8")
     framework = (setup.HERE/"RefBuilds.cs").read_text("utf8")
     # Exercise the catalog on CI without embedding local game files or requiring Windows.
-    setup.require((setup.SETUP_VERSION, setup.VERSION, setup.PLAYER, setup.MANIFEST, setup.PLAYER_SHA,
+    setup.require((setup.SETUP_VERSION, setup.VERSION, setup.PLAYER, setup.MANIFEST, setup.PLAYER_SIZE, setup.PLAYER_SHA,
                    setup.MANIFEST_SHA, setup.OPTIONAL_ASC, setup.ASC_INDEX) == (
-        "1.1.0", "2.0.0-rc.6-hotfix.9", "WB14-L0-2.0.0-rc.6-hotfix.9.zip", "manifest.json",
-        "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e",
-        "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33",
+        "1.2.0", "2.0.0", "WB14-L0-2.0.0.zip", "manifest.json", 19377682,
+        "3c4e358f511d55efc1bb3a218866f7474c4bcd8aa15e1ef59d28fa674fe0fe0c",
+        "5e861fa131526e7161e9b3731bfa1fd54dbcd5f4d23c7ce505d1ed3d391f33f8",
         "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9",
         "b8efe8a09daaf03c38f3d5624eb84742dbe40c07e3ad3e12715e19d1fcc1dec0",
     ), "Unexpected installer payload")
-    setup.require(build_player.STANDALONE_BUILD == setup.VERSION and build_player.PLAYER_BUILD != setup.VERSION,
+    setup.require(build_player.STANDALONE_BUILD == setup.VERSION == build_player.VERSION == FORMAT
+                  and build_player.PLAYER_BUILD == setup.VERSION + "+companion",
                   "Installer must use the standalone player")
     index = (setup.HERE/"ascendance-1.20.sha256").read_text("ascii").encode("ascii")
     setup.require(setup.sha(index) == setup.ASC_INDEX and len(index.splitlines()) == 34, "Changed 1.20 index")
     setup.require(all(value in payload for value in (setup.VERSION, setup.PLAYER_SHA, setup.MANIFEST_SHA,
                                                    setup.ASC_INDEX, setup.OPTIONAL_ASC)), "Different EXE pins")
-    setup.require(setup.SETUP_VERSION + "+player." + setup.VERSION in (setup.HERE/"Program.cs").read_text("utf8"),
-                  "Different assistant version")
+    setup.require(f'const string SetupVersion = "{setup.SETUP_VERSION}";' in payload and
+                  f'const string Version = "{setup.VERSION}";' in payload, "Different runtime versions")
+    setup.require(f'version="{setup.SETUP_VERSION}.0"' in (setup.HERE/"app.manifest").read_text("utf8"),
+                  "Different Windows manifest version")
+    program = (setup.HERE/"Program.cs").read_text("utf8")
+    setup.require('WB14.Setup.Payload.SetupVersion + "+player." + WB14.Setup.Payload.Version' in program and
+                  program.count('WB14.Setup.Payload.SetupVersion + ".0"') == 2, "Different assembly versions")
+    guide = (setup.HERE/"README.txt").read_text("utf8").splitlines()
+    setup.require(guide[0].endswith(" " + setup.SETUP_VERSION) and "WB14 L0 " + setup.VERSION + " " in guide[1],
+                  "Different setup guide versions")
+    # Check the exact upgrade files in the public instructions as part of the existing offline CI job.
+    for doc in ("README.md", "docs/INSTALLER.md", "docs/L0_STANDALONE.md"):
+        text = (ROOT/doc).read_text("utf8")
+        setup.require(setup.PLAYER in text and setup.NAME + ".zip" in text, "Stale player or assistant in " + doc)
+    release = (ROOT/"docs/L0_STANDALONE.md").read_text("utf8")
+    for name, digest in ((setup.PLAYER, setup.PLAYER_SHA), (setup.MANIFEST, setup.MANIFEST_SHA)):
+        setup.require(any(name in line and digest in line for line in release.splitlines()),
+                      "Stale release digest for " + name)
     setup.require(setup.REF_TABLE in framework, "Different runtime REF catalog")
     print("PASS offline installer catalog, 175 Nightly identities, 2 verified DLLs and release pins")
 
@@ -125,10 +148,9 @@ def check(args):
     deps = [s.resolve() for s in (args.ascendance, args.ref, args.d2d) if s]
     setup.require(len(deps) in (0, 3), "Provide all three optional dependency inputs or none")
     cases = ["core", "framework", "partial", "crash", "conflict", "junction", "full"]
-    if args.rc3:
-        setup.require(setup.sha(args.rc3.read_bytes()) == RC3_SHA, "Unexpected original rc.3 input")
-        cases.insert(1, "rc3")
-    for label, expected in (("p0", P0_SHA), ("previous", PREVIOUS_SHA)):
+    if args.hotfix9:
+        cases.insert(1, "managed9")
+    for label, expected in PRIOR.items():
         source = getattr(args, label)
         if source:
             setup.require(setup.sha(source.read_bytes()) == expected, "Unexpected input " + label)
@@ -148,9 +170,11 @@ def check(args):
         setup.compile_exe(test, player, manifest, ROOT/"tests/installer/Tests.cs")
         for case in cases:
             base = work/case
-            source = getattr(args, case) if case in ("rc3", "hud02", "p0", "previous") else player
+            source = getattr(args, case) if case in PRIOR or case == "hud02" else player
+            if case == "managed9":
+                source = args.hotfix9
             home, game = fixture(base, case, source)
-            if case in ("rc3", "p0", "previous"):
+            if case in PRIOR:
                 before = snapshot(game)
             if case == "framework" and deps:
                 # Keep the real DLL but contradict its revision in an isolated archive.
@@ -175,7 +199,7 @@ def check(args):
                 setup.require(p.returncode == (73 if mode == "crash" else 0), f"{mode} failed ({p.returncode})")
                 print(f"{mode} {time.monotonic()-start:.1f}s", flush=True)
             setup.require(not list(game.rglob("*.tmp")), "Incomplete transaction")
-            if case in ("rc3", "p0", "previous"):
+            if case in PRIOR:
                 setup.require(snapshot(game) == before, case + " update restore mismatch")
                 print("PASS", case, "upgrade and byte-exact restore", flush=True)
             if case == "hud02":
@@ -200,7 +224,7 @@ if __name__ == "__main__":
     select = ap.add_mutually_exclusive_group(required=True)
     select.add_argument("--player", type=Path)
     select.add_argument("--catalog-only", action="store_true", help="Offline cross-platform release and REF check")
-    for flag in ("manifest", "ascendance", "ref", "d2d", "hud02", "rc3", "p0", "previous"):
+    for flag in ("manifest", "ascendance", "ref", "d2d", "hud02", *PRIOR):
         ap.add_argument("--"+flag, type=Path)
     ap.add_argument("--preview", action="store_true", help="Also render and verify editable directory UI")
     options = ap.parse_args()

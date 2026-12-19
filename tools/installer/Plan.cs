@@ -221,6 +221,7 @@ namespace WB14.Setup
                 bool same = hash == Pack.Files[key];
                 bool initial = key == Payload.Main && hash == Payload.InitialMainSha;
                 bool p0 = key == Payload.Main && hash == Payload.P0MainSha;
+                string previous = key == Payload.Main ? Payload.PreviousScripts(hash, seen[Payload.Engine]) : null;
                 if (same)
                     Matches++;
                 else if (absent)
@@ -232,11 +233,12 @@ namespace WB14.Setup
                     : absent  ? "缺失"
                     : initial ? "初版 rc.3"
                     : p0      ? "rc.3 修复版"
-                              : "内容不同",
+                              : previous ?? "内容不同",
                     same ? Level.Good : Level.Problem,
                     same      ? (owners.ContainsKey(key) ? "由助手管理" : "已有同版本文件，默认保留")
                     : initial ? "缺少盾斧加载修复。请在修复选项允许备份并替换，再安装。"
                     : p0      ? "旧测试版。升级将替换两份脚本、字体并补齐独立资源。"
+                    : previous != null ? "入口和盾斧引擎配套。请在修复选项允许备份并替换两份 Lua，其他差异请逐项核对。"
                     : absent  ? "可从内置玩家包补齐"
                               : "可能是旧版或手动修改。确认后备份再替换。");
                 if (Options.Mode != Mode.Install || same) continue;

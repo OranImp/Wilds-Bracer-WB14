@@ -17,6 +17,11 @@ do
         end
         ticket.wb14_receipt=api.request("wp09",{boost_pressed=not driver,driver_pressed=driver},
             route,ticket.expires)
+        local s=boost.current_state
+        if driver and ticket.wb14_receipt and s then
+            ticket.wb14_from_cat=s.category
+            ticket.wb14_from_idx=s.index
+        end
         return ticket.wb14_receipt~=nil
     end
     function d.cancel_receipt(ticket)

@@ -85,6 +85,13 @@ elseif scenario~="tap_ready" then
 end
 now=now+.016
 weaponDrawn=true
+if scenario=="tap_dash_damage" then
+    pose("cDamaged",0,17,20,17);poll(false)
+    assert(not d.drawing and not control.pending and stats.submitted==0)
+    assert(stats.draw_exit:match("cDamaged$") and stats.draw_exit_serial==serial)
+    pose("cIdle",1,14,20,0);poll(false)
+    assert(calls==0 and not o.intent and not o.key_pending);unpaid();return
+end
 if interrupted then keyState[1]=true;mergedState[0]=true end
 if refused then refuse=true end
 poll(false)
@@ -97,9 +104,39 @@ assert(stats.carrier==(moving and "cWpMoveOn" or "cWpOn"))
 assert(stats.attack_from==(scenario=="tap_poll_only" and "cIdle" or stats.carrier))
 local ticket=assert(control.pending)
 poll(false);unpaid();assert(control.pending==ticket and calls==1)
+if scenario:match("_late_damage$") then
+    local sdk=mod.weapon_sdk
+    local token=assert(ticket.wb14_receipt)
+    now=now+.016;pose("cDamaged",0,17,20,17);poll(false)
+    assert(now<ticket.expires and not control.pending and not mod.stats.weapon_sdk.pending,
+        "a hit before attack entry left a billable request")
+    assert(stats.entry_cancelled==1 and stats.interrupt_serial==serial and stats.interrupt_action:match("cDamaged$"))
+    assert(not sdk.settle(token,route,function() error("retired receipt") end))
+    now=now+.016;pose("cIdle",1,14,20,0);poll(false)
+    -- The engine's native entry may arrive before the original deadline.
+    cb.sword_owner=function()return hunterObj,handling3 end
+    cb.sample_axe_input=function()return nil end
+    cb.quick.sample_input=function()return nil end
+    api.axe_candidate_indices={[api.axe_attack_index]=true}
+    o.current_state={category=2,index=axe and api.axe_attack_index or api.quick_attack_index,
+        action=axe and "app.Wp09Action.cAxeDischargeSlash" or "app.Wp09Action.cSwordDashSlash"}
+    if axe then cb.begin_axe_boost(action) else cb.quick.enter_dash(action) end
+    assert(not control.session and not control.pending and not o.intent and calls==1)
+    unpaid()
+    -- Fresh press after recovery remains available. Only this one can pay.
+    now=now+.016;pose("cIdle",1,14,20,0);press(true);press(false)
+    assert(calls==2 and control.pending and control.pending~=ticket)
+    ticket=control.pending
+end
 o.current_state={category=2,index=axe and api.axe_attack_index or api.quick_attack_index,
     action=axe and "app.Wp09Action.cAxeDischargeSlash" or "app.Wp09Action.cSwordDashSlash"}
 confirm_driver()
 assert(ledger.serial==serial+1 and ledger.reserve==initial-100 and mod.stats.weapon_sdk.paid==1)
 assert(o.pay(ticket,route) and ledger.reserve==initial-100)
-assert(draws==(retry and 2 or 1) and down==1 and calls==1 and mod.stats.errors==0)
+if scenario:match("_late_damage$") then
+    pose("cDamaged",0,17,20,17);poll(false)
+    assert(ledger.reserve==initial-100 and mod.stats.weapon_sdk.paid==1 and not control.pending)
+    assert(draws==1 and calls==2 and mod.stats.errors==0)
+else
+    assert(draws==(retry and 2 or 1) and down==1 and calls==1 and mod.stats.errors==0)
+end

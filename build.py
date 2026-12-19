@@ -28,7 +28,7 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 NATIVE_SHARED_DIR = ASSETS_DIR / "native_shared"
 
 VERSION = "1.2.2"
-L0_VERSION = "2.0.0-rc.5"
+L0_VERSION = "2.0.0"
 # A new target must opt in. A newer release must never migrate backwards.
 _OBSERVER_SOURCES = ("2.0.0-alpha.2", "2.0.0-rc.2", "2.0.0-rc.3")
 OBSERVER_MIGRATIONS = {

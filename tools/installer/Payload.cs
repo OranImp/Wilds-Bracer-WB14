@@ -12,9 +12,10 @@ namespace WB14.Setup
 {
     internal sealed class Payload
     {
-        internal const string Version = "2.0.0-rc.6-hotfix.9";
-        internal const string PlayerSha = "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e";
-        internal const string ManifestSha = "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33";
+        internal const string SetupVersion = "1.2.0";
+        internal const string Version = "2.0.0";
+        internal const string PlayerSha = "3c4e358f511d55efc1bb3a218866f7474c4bcd8aa15e1ef59d28fa674fe0fe0c";
+        internal const string ManifestSha = "5e861fa131526e7161e9b3731bfa1fd54dbcd5f4d23c7ce505d1ed3d391f33f8";
         internal const string P0MainSha = "9c3a228a38151fdb0f645905794d23a6b4bea8bb16fb40a11f595ebf61d9f6aa";
         internal const string InitialMainSha = "1806ed6813ba22d7d720d5d28f518e0396577f2f4b6313c56ad7040a5fc07bb3";
         internal const string AscSha = "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9";
@@ -48,7 +49,10 @@ namespace WB14.Setup
             var manifest = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
                 Guard.Utf8.GetString(Resource("manifest.json", ManifestSha)));
             var hashes = (Dictionary<string, object>) manifest["files"];
-            Guard.Require((string) manifest["player_build"] == Version &&
+            var packages = (Dictionary<string, object>) manifest["packages"];
+            string name = "WB14-L0-" + Version + ".zip";
+            Guard.Require((string) manifest["version"] == Version && (string) manifest["player_build"] == Version &&
+                              packages.Count == 1 && packages.ContainsKey(name) && (string) packages[name] == PlayerSha &&
                               (bool) manifest["standalone"] && !manifest.ContainsKey("required_ascendance") &&
                               (string) manifest["optional_ascendance"] == AscSha,
                           "玩家版清单版本不同。");
@@ -111,6 +115,20 @@ namespace WB14.Setup
                 }
             }
             return parts;
+        }
+        // A single script can survive a partial update. Only label the pair, never grant permission to replace it.
+        internal static string PreviousScripts(string entry, string engine)
+        {
+            if (entry == "d438838b114c85eda9ce44c16c1c968f3d1b736ac9038df381e04b262c81e599" &&
+                engine == "750ec2dd92741a5c9aa2df53a4cdca9075d1cefb6ac004ebd758b341e0c2ad95")
+                return "rc.6-hotfix.8";
+            if (entry == "778dd0ccdce32676e4874bf10bb5b70258dc87946b0e600b054825501e096fb0" &&
+                engine == "5bdda9d59caaae373a83fd1b00b30fc7ad74641647554dfb7407313e76076861")
+                return "rc.6-hotfix.9";
+            if (entry == "8851aee968c8efd115f168d957ae8437b10a73f6e0276896aca41d815ea99ce2" &&
+                engine == "b24d335bcd06c528e0e1a662c91e7db05b6ac2a909f9aaabf6154970c952c3ac")
+                return "rc.6-hotfix.10";
+            return null;
         }
         internal static bool Known(string key, string hash)
         {

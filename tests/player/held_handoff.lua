@@ -63,4 +63,9 @@ if vk==90 then
     assert(requests==1 and mod.motion_player.active and mod.motion_player.active.stage=="spiral")
 else assert(requests==0 and mod.motion_player.active and mod.motion_player.active.stage=="gesture") end
 assert(b.is_active() and s.serial==1 and mod.stats.weapon_sdk.paid==paid+1)
+local held=assert(mod.stats.player.handoffs[vk==90 and "wp10_driver" or "wp10_boost"])
+assert(held.frames>=8 and held.generation==mod.stats.player.generation and held.from~="wp10")
+assert(held.offered==held.release_offered and held.paid==paid and held.release_paid==paid)
+assert(held.next_paid==paid+1 and held.next_offered==held.offered+1)
+assert(held.route==(vk==90 and "spiral" or "gesture"))
 assert(not mod.input.peek() and mod.stats.errors==0)

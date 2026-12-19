@@ -4,9 +4,9 @@
 
 ## 开始前
 
-1. 核对 `git status -sb`、`git log -1 --oneline`、`git remote -v` 和目标分支 SHA，保护未提交工作。当前观察 SDK 和玩家接口为 `2.0.0-rc.5`，独立玩家包为 `2.0.0-rc.6-hotfix.9`。从上游最新 `main` 派生分支并向 `main` 提草稿 PR。双刀 wp02 已有观察模块，按增量方式维护。不要直接改用户 main，不整合 bench 分支。网络遵循用户的代理约束，不能自行启停代理。
+1. 核对 `git status -sb`、`git log -1 --oneline`、`git remote -v` 和目标分支 SHA，保护未提交工作。观察 SDK、玩家接口与独立玩家包均为 `2.0.0`，兼容包标识为 `2.0.0+companion`。从上游最新 `main` 派生分支并向 `main` 提草稿 PR。双刀 wp02 已有观察模块，按增量方式维护。不要直接改用户 main，不整合 bench 分支。网络遵循用户的代理约束，不能自行启停代理。
 2. 先执行 `python -B tests/check_l0_sdk.py` 与 `python -B bench/wb.py existing l0`。前者验证 1.20、盾斧和操虫棍的观察入口，后者回归盾斧和操虫棍的既有逻辑。禁止用旧太刀作为测试替代。仅执行已审阅的代码，模拟器无法隔离不可信脚本。
-3. 新武器核对本地猎人的真实类型、登记表、Issue 和可用证据。使用 `python -B bench/wb.py new wpNN slug` 一次，再以 `python -B bench/wb.py check wpNN` 验证。已有 alpha.2 或 rc.2 清单用 `python -B bench/wb.py migrate wpNN --dry-run` 预览，核对后移除预览参数执行。保留作者记录、原模块和测试。只增补二代清单、观察模块、用例及接入记录。不要向旧 WEAPON_REGISTRY 追加武器，不修改 1.x 测试分派。
+3. 新武器核对本地猎人的真实类型、登记表、Issue 和可用证据。使用 `python -B bench/wb.py new wpNN slug` 一次，再以 `python -B bench/wb.py check wpNN` 验证。已有 alpha.2、rc.2、rc.3、rc.4 或 rc.5 清单用 `python -B bench/wb.py migrate wpNN --dry-run` 预览，核对后移除预览参数执行。保留作者记录、原模块和测试。只增补二代清单、观察模块、用例及接入记录。不要向旧 WEAPON_REGISTRY 追加武器，不修改 1.x 测试分派。
 4. 维护已有武器前读 [兼容检查](bench/EXISTING.md)。优先复现问题，禁止只改被忽略的生成脚本。使用受信、固定哈希的基线验证盾斧时，仅运行 `existing l0 --release <zip>`。不要自动下载、解压或上传第三方原件。
 
 ## 开发和验收

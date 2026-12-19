@@ -353,16 +353,29 @@ return function(mod)
         return mp.request_action(cat,idx)
     end
 
-    function mp.on_action_enter(cat,idx,short)
-        local p=mp.pending
-        if p then
-            local matchCatIdx=(cat~=nil and idx~=nil and cat==p.target_cat and idx==p.target_idx)
-            local matchShort=(short~=nil and short==p.target_short)
-            if matchCatIdx or matchShort then
-                mp.commit_pending()
-                return
+    -- Native entry notifications and frame polling can arrive in either
+    -- order. Retire an interrupted, unpaid request on the first observation.
+    local function observe_pending(p,cat,idx,short)
+        local known=cat~=nil and idx~=nil and cat>=0 and idx>=0
+        if (known and cat==p.target_cat and idx==p.target_idx)
+            or (short and short==p.target_short and (not known or not p.spec.wait_for_entry)) then
+            mp.commit_pending()
+            return true
+        end
+        if p.spec.wait_for_entry then
+            if not short then
+                local _,c,i,name=mod.current_action(p.hunter)
+                if not known or (c==cat and i==idx) then short=name end
+            end
+            if mp.pending==p and (known or short) and not p.spec.wait_for_entry(cat,idx,short) then
+                mp.pending=nil
             end
         end
+    end
+
+    function mp.on_action_enter(cat,idx,short)
+        local p=mp.pending
+        if p and observe_pending(p,cat,idx,short) then return end
         if mp.active then
             local selfUntil=(mod.input and mod.input.self_request_until) or 0
             if os.clock()>selfUntil then
@@ -381,9 +394,8 @@ return function(mod)
         local p=mp.pending
         if p then
             local _,cat,idx,short=mod.current_action(mod.cache.hunter)
-            if short==p.target_short or (cat==p.target_cat and idx==p.target_idx) then
-                mp.commit_pending()
-            elseif os.clock()>p.expires then
+            observe_pending(p,cat,idx,short)
+            if mp.pending==p and os.clock()>p.expires then
                 mp.pending=nil
                 mp.stats.timeouts=mp.stats.timeouts+1
             end

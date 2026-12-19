@@ -8,9 +8,9 @@ using System.Windows.Forms;
 [assembly:AssemblyTitle("WB14 安装与卸载助手")]
 [assembly:AssemblyProduct("Wilds Bracer WB14")]
 [assembly:AssemblyCompany("WB14 contributors")]
-[assembly:AssemblyVersion("1.1.0.0")]
-[assembly:AssemblyFileVersion("1.1.0.0")]
-[assembly:AssemblyInformationalVersion("1.1.0+player.2.0.0-rc.6-hotfix.9")]
+[assembly:AssemblyVersion(WB14.Setup.Payload.SetupVersion + ".0")]
+[assembly:AssemblyFileVersion(WB14.Setup.Payload.SetupVersion + ".0")]
+[assembly:AssemblyInformationalVersion(WB14.Setup.Payload.SetupVersion + "+player." + WB14.Setup.Payload.Version)]
 
 namespace WB14.Setup
 {
@@ -65,7 +65,7 @@ namespace WB14.Setup
                 if (log != null) log.Dispose();
             }
         }
-        internal const string Help = @"WB14 Setup 1.1.0   ·   2.0.0-rc.6-hotfix.9
+        internal const string Help = "WB14 Setup " + Payload.SetupVersion + "   ·   " + Payload.Version + @"
   scan | install | repair | deps | uninstall | recover
   --game <绝对路径>          手动输入游戏文件夹或 MonsterHunterWilds.exe
   --asc <1.20 FMM ZIP>       补齐可选太刀缺失文件

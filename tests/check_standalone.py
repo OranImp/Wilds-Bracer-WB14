@@ -20,16 +20,17 @@ BOOT = h.BOOT.replace("not mod.weapons[3].engine",
                       "not mod.weapons[3] and not mod.stats.weapon_host.engines.wp03")
 assert BOOT != h.BOOT
 ONE_PRESS = ("tap_ready tap_idle tap_stop tap_moving tap_dash tap_axe tap_sample tap_poll_only "
+             "tap_dash_damage tap_dash_late_damage tap_dash_axe_late_damage "
              "tap_dash_move tap_dash_axe tap_dash_axe_interrupt tap_dash_axe_refused "
              "tap_interrupted tap_refused wrong_motion retry_run retry_dodge retry_refused retry_timeout").split()
-CONTEXT = ("key_hit key_self key_field key_base key_base_hit key_base_ctx key_small key_small_weak key_ignored key_swapped key_mini key_enum key_wrong_enum key_failed "
+CONTEXT = ("key_hit key_self key_field key_base key_base_hit key_base_ctx key_small key_small_weak key_small_change key_ignored key_swapped key_mini key_enum key_wrong_enum key_failed "
            "ctx_direct ctx_holder ctx_next ctx_declined via_large via_small via_direct via_absent via_foreign "
            "via_switched via_bad_holder via_bad_context via_error via_retarget via_tag_only").split()
-MODES = ("missing refused inactive natural timed limit full duplicate regrow_offscreen timeout ending hud hit weak small sensor other_hit "
+MODES = ("missing refused inactive natural timed split_window focus_window limit capped_limit full duplicate regrow_offscreen timeout ending hud hit weak small sensor other_hit "
          "animal shell bad_damage sensor_contact contact_swap invalid_then_valid no_category missing_holder missing_basic wrong_basic reflect_error stale_target bad_attack "
          "foreign no_key no_context tent pause healed wrong_index disabled no_master failed_read other_provider "
          "unchanged late_pause retired swap roundtrip serial lost_owner denied").split()
-CB = "checkpoint old_checkpoint bad_count big_duration unready session quest mixed".split()
+CB = "checkpoint old_checkpoint bad_count big_duration unready session quest mixed clash_fourth".split()
 
 
 def sha(data):
@@ -246,7 +247,16 @@ def check_arm(host,engine):
 def check_p0(host, engine):
     count = 0
     for provider in ("absent", "present"):
-        for mode in ("dash_tap", "dash_tap_move", "dash_tap_switch", "dash_tap_damage"):
+        if provider=="present":
+            h.case(h.lua54,host,engine,9,"g_damage",h.DRIVER,None,SDK,provider_mode=provider)
+            count += 1
+        for mode in ("g_hit_chord_tap", "g_hit_chord_hold", "g_hit_pose", "g_hit_paid", "g_move"):
+            for drawn in ((False,) if mode=="g_move" else (False, True)):
+                h.case(h.lua54,host,engine,10,mode,h.read("wp10_boost_interrupt"),
+                       BOOT if provider=="absent" else h.BOOT,SDK,provider_mode=provider,drawn_g=drawn)
+                count += 1
+        for mode in ("dash_tap", "dash_tap_move", "dash_tap_switch", "dash_tap_damage",
+                     "deferred_damage", "deferred_damage_hook", "deferred_combo", "interrupted"):
             h.case(h.lua54, host, engine, 10, mode, h.read("wp10_driver_lock"),
                    BOOT if provider == "absent" else h.BOOT, SDK, provider_mode=provider)
             count += 1
@@ -254,7 +264,12 @@ def check_p0(host, engine):
             h.case(h.lua54, host, engine, 10, mode, h.read("held_handoff"),
                    h.arm_setup(provider), SDK, provider_mode=provider)
             count += 1
-    print("PASS", count, "sprint tap, draw interruption, held input and fractional transfers with/without provider")
+        for via_ls in (False, True):
+            for mode in ("sword", "axe", "g_sword"):
+                h.case(h.lua54, host, engine, 10, mode, h.DRIVER, h.arm_setup(provider), SDK,
+                       provider_mode=provider, handoff_vk=71 if mode=="g_sword" else 90, via_ls=via_ls)
+                count += 1
+    print("PASS", count, "sprint tap, G/Z interruption, held input and fractional transfers with/without provider")
 
 
 def check_mounted_effects(host, engine):
@@ -328,6 +343,7 @@ def check_media(files):
 
 def artifacts(folder, protected):
     manifest = json.loads((folder / p.MANIFEST).read_text("utf8"))
+    assert manifest["version"] == manifest["player_build"] == p.STANDALONE_BUILD == p.VERSION
     assert manifest["standalone"] and manifest["optional_ascendance"] == p.ORIGINAL
     assert not set(manifest) & {"before", "after", "required_ascendance"}
     name, = manifest["packages"]
@@ -342,6 +358,7 @@ def artifacts(folder, protected):
     assert {n for n in files if n.endswith(".lua")} == {p.MAIN, p.ENGINE}
     assert not any(n.startswith(("natives/stm/gui/", "natives/stm/art/", "natives/stm/gamedesign/"))
                    or n.endswith((".pak", ".dll", ".json", ".toml")) for n in files)
+    assert "version=" + p.STANDALONE_BUILD in files["modinfo.ini"].decode().splitlines()
     assert b"Requires the original" not in files["modinfo.ini"]
     assert b"REFramework with Loose File Loader" in files["modinfo.ini"]
     assert b"Optional D2D" in files["modinfo.ini"]
@@ -381,7 +398,8 @@ def artifacts(folder, protected):
     check_media(files)
     assert "cb_boost_scar" not in engine and "function rewards.scar_before" not in engine
     assert "app.mcEnemyScarManager" in host and "app.mcEnemyScarManager" not in engine
-    assert p.STANDALONE_BUILD in host and p.STANDALONE_BUILD in engine
+    assert f'local PLAYER_BUILD="{p.STANDALONE_BUILD}"' in host
+    assert f'mod.wb14.PLAYER_BUILD=="{p.STANDALONE_BUILD}"' in engine
     print("PASS one full ZIP, 282 verified entries, two isolated GUI catalogs, dedicated assets, no original file collisions")
     return host, engine
 
@@ -442,7 +460,8 @@ assert(mod.stats.errors==0)
             total += 1
     print("PASS", lib.__name__, total, "no-provider recovery cases")
     if engine:
-        cases = ("inactive", "limit", "timed", "duplicate", "other_provider", "hud", "foreign", "small", "weak",
+        cases = ("inactive", "limit", "capped_limit", "timed", "split_window", "focus_window",
+                 "duplicate", "other_provider", "hud", "foreign", "small", "weak",
                  "hit", "animal", "missing_holder", "missing_basic", "wrong_basic", "no_category",
                  "reflect_error", "contact_swap", *CONTEXT)
         for weapon in (9, 10):
@@ -499,7 +518,7 @@ local function observer()
 end
 """ + sep + rest
     modes = ("hud catalog sword axe invalid reject switch replay ignition g_sword g_axe g_stowed g_hold "
-             "g_empty g_disabled g_no_draw g_expire g_swap g_reject").split()
+             "g_empty g_disabled g_no_draw g_expire g_swap g_reject g_damage").split()
     for mode in modes:
         h.case(h.lua54, host, engine, 9, mode, h.DRIVER, setup, SDK, provider_mode="absent", scar_api=True)
     draws = ("stowed", "draw_axe", "draw_reject", "draw_empty", "draw_repeat", "draw_swap",
@@ -620,10 +639,13 @@ def check(donor, template, original, package):
                 continue
             raise AssertionError("incomplete or malformed catalog accepted")
         print("PASS missing and foreign catalogs, malformed binary references rejected")
-    script_cases(host, engine)
+    with zipfile.ZipFile(donor) as z:
+        baseline = p.public_engine(z.read(p.ENGINE))
+    script_cases(host, engine, baseline)
 
 
-def script_cases(host, engine):
+def script_cases(host, engine, baseline):
+    mixed_builds(host, engine, baseline)
     check_arm(host,engine)
     check_p0(host,engine)
     check_mounted_effects(host,engine)
@@ -641,6 +663,30 @@ def script_cases(host, engine):
     h.handoff_cases(h.lua54, host, engine)
 
 
+def mixed_builds(host, engine, baseline):
+    """A shared SDK version never makes the standalone and companion scripts interchangeable."""
+    companion = p.player_scripts(baseline, standalone=False)
+    for entry, sidecar, expected in (
+        (host, companion[p.ENGINE].decode(), p.STANDALONE_BUILD),
+        (companion[p.MAIN].decode(), engine, p.PLAYER_BUILD),
+    ):
+        h.case(h.lua54, entry, sidecar, 9, "mixed_player", """
+            assert(mod.VERSION==expected_sdk and mod.PLAYER_BUILD==expected_build)
+            tick(32,.1)
+            local cb=mod.weapons[9]
+            assert(mod.stats.ready and cb.load_failed and not cb.engine and not cb._installed)
+            assert(mod.weapon_host.stats.load_errors==1 and not mod.active_plugin)
+            assert(mod.stats.error:find("WB14 L0 player mismatch",1,true),mod.stats.error)
+            assert(_G.WB14_HOST==prior_host and not package.loaded["wb14.wp09_engine"])
+            cb.install();tick(4,.1)
+            assert(mod.weapon_host.stats.load_errors==1 and not cb.engine and _G.WB14_HOST==prior_host)
+            wpType=10;tick(4,.1)
+            assert(mod.active_plugin==mod.weapons[10])
+        """, setup="", before="local prior_host={};_G.WB14_HOST=prior_host",
+               expected_sdk=p.VERSION, expected_build=expected)
+    print("PASS mixed standalone and companion engines rejected in both directions, IG unaffected")
+
+
 def public_scripts(donor):
     """CI has the public donor, but no local model, HUD template or audio cache."""
     data = donor.read_bytes()
@@ -652,7 +698,7 @@ def public_scripts(donor):
     print("Standalone scripts only, no private media or package verification")
     for name in (p.MAIN, p.ENGINE):
         print(name, sha(scripts[name]))
-    script_cases(scripts[p.MAIN].decode(), scripts[p.ENGINE].decode())
+    script_cases(scripts[p.MAIN].decode(), scripts[p.ENGINE].decode(), engine)
 
 
 if __name__ == "__main__":

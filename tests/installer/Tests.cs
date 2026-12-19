@@ -459,13 +459,25 @@ namespace WB14.Setup
         }
         static void PriorPlayer(Profile p, string mode)
         {
-            bool previous = mode == "previous";
+            bool previous = mode == "previous" || mode == "hotfix9" || mode == "hotfix10";
             int count = previous ? 2 : 39;
             string original = Guard.Digest(p.Destination(Payload.Main));
             var before = Preview(p, Mode.Install);
             Check(before.Matches == 281-count && before.Different == (previous ? 2 : 3) &&
                   before.Missing == (previous ? 0 : 36) && !before.CanRun, "explicit upgrade");
-            if (!previous)
+            if (previous)
+            {
+                string number = mode == "previous" ? "8" : mode == "hotfix9" ? "9" : "10";
+                string label = "rc.6-hotfix." + number;
+                Check(before.Results.Any(x => x.Name == Payload.Main && x.Status == label), "paired upgrade");
+                var engine = File.ReadAllBytes(p.Destination(Payload.Engine));
+                Restore(p, Payload.Engine);
+                var mixed = Preview(p, Mode.Install);
+                Check(!mixed.CanRun && mixed.Results.Any(x => x.Name == Payload.Main && x.Status == "内容不同"),
+                      "never label a partial upgrade as an intact pair");
+                ChangeFile(p.Destination(Payload.Engine), engine);
+            }
+            else
             {
                 string label = mode == "rc3" ? "初版 rc.3" : "rc.3 修复版";
                 Check(before.Results.Any(x => x.Name == Payload.Main && x.Status == label), "old entry");
@@ -492,6 +504,27 @@ namespace WB14.Setup
             Check(undo.Changes.Count == count && undo.Kept == 281-count, "leave hand-installed files alone");
             Apply(undo);
             Check(!p.Pending && Guard.Digest(p.Destination(Payload.Main)) == original, "manual rollback");
+        }
+
+        static void ManagedUpgrade(Profile p)
+        {
+            // Model a full assistant installation on an originally empty directory.
+            string owners = String.Join("\n", p.Pack.Files.Keys.OrderBy(k => k, StringComparer.Ordinal)
+                                        .Select(k => k + "\t" + Guard.Missing));
+            ChangeFile(p.Index, p.Protect(owners));
+            string originalRecord = Guard.Digest(p.Index);
+            var upgrade = Preview(p, Mode.Install, true);
+            Check(upgrade.Managed == 281 && upgrade.Changes.Count == 2 &&
+                  upgrade.Changes[0].Path == Payload.Engine && upgrade.Changes[1].Path == Payload.Main,
+                  "only update two managed scripts");
+            Apply(upgrade);
+            Check(Guard.Digest(p.Index) == originalRecord && Preview(p, Mode.Scan).Matches == 281,
+                  "retain original installation record across updates");
+            var uninstall = Preview(p, Mode.Uninstall);
+            Check(uninstall.Changes.Count == 281, "uninstall the entire managed installation");
+            Apply(uninstall);
+            var scan = Preview(p, Mode.Scan);
+            Check(scan.Missing == 281 && scan.Managed == 0 && !p.Pending, "no stranded release files");
         }
 
         static void Independent(Profile p, string[] args)
@@ -609,9 +642,14 @@ namespace WB14.Setup
             case "independent":
                 Independent(p, args);
                 break;
+            case "managed9":
+                ManagedUpgrade(p);
+                break;
             case "rc3":
             case "p0":
             case "previous":
+            case "hotfix9":
+            case "hotfix10":
                 PriorPlayer(p, mode);
                 break;
             case "framework":

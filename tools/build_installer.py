@@ -18,14 +18,15 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "tools/installer"
-VERSION = "2.0.0-rc.6-hotfix.9"
+VERSION = "2.0.0"
 MANIFEST = "manifest.json"
-SETUP_VERSION = "1.1.0"
+SETUP_VERSION = "1.2.0"
 NAME = "WB14-Setup-" + SETUP_VERSION + "-win-x64"
 OPTIONAL_ASC = "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9"
 PLAYER = "WB14-L0-" + VERSION + ".zip"
-PLAYER_SHA = "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e"
-MANIFEST_SHA = "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33"
+PLAYER_SIZE = 19377682
+PLAYER_SHA = "3c4e358f511d55efc1bb3a218866f7474c4bcd8aa15e1ef59d28fa674fe0fe0c"
+MANIFEST_SHA = "5e861fa131526e7161e9b3731bfa1fd54dbcd5f4d23c7ce505d1ed3d391f33f8"
 ASC_INDEX = "b8efe8a09daaf03c38f3d5624eb84742dbe40c07e3ad3e12715e19d1fcc1dec0"
 REF_TABLE = "2cb733587b5a876241b11bc0d4ee9021052862563bf0fa3d0987f018780dd2b2"
 
@@ -51,12 +52,13 @@ def framework_table():
 
 
 def inputs(player, manifest):
-    require(player.stat().st_size == 19376311 and sha(player.read_bytes()) == PLAYER_SHA,
+    require(player.stat().st_size == PLAYER_SIZE and sha(player.read_bytes()) == PLAYER_SHA,
             "Expected the verified WB14 L0 standalone " + VERSION + " player ZIP")
     meta = manifest.read_bytes()
     require(sha(meta) == MANIFEST_SHA, "Expected original "+MANIFEST)
     m = json.loads(meta)
-    require(m["packages"][PLAYER] == PLAYER_SHA and m["player_build"] == VERSION, "Player mismatch")
+    require(m.get("packages") == {PLAYER: PLAYER_SHA} and m.get("version") == m.get("player_build") == VERSION,
+            "Player mismatch")
     require(m.get("standalone") is True and m.get("optional_ascendance") == OPTIONAL_ASC
             and "required_ascendance" not in m and len(set(m["shared_resources"])) == 36
             and set(m["shared_resources"]) <= m["files"].keys(), "Expected standalone resources")

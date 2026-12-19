@@ -103,7 +103,16 @@ if cb_case=="boot" then
     assert(not mod.presentation.cb_main(true,true) and not mod.hud.visible())
     return
 end
-observer()
+if handoff_vk then
+    -- The key was already down when the new handler first became eligible.
+    assert(wpType==10)
+    s.reserve=600
+    mod.input.queue(handoff_vk==90 and "driver" or "boost")
+    keyState[handoff_vk]=true
+    if via_ls then switch(3) end
+else
+    observer()
+end
 o.initialized=false
 switch(9)
 local ledger=o.state
@@ -233,6 +242,24 @@ end
 local function release()
     press(false);press(false)
 end
+if handoff_vk then
+    local function unspent()
+        assert(not o.intent and not o.key_pending and not o.neutral and not control.pending
+            and not cb.driver115.drawing and not mod.input.peek() and calls==0)
+        assert(mod.stats.weapon_sdk.paid==0 and mod.stats.weapon_sdk.offered==0
+            and ledger.reserve==300 and ledger.serial==0)
+    end
+    for n=1,28 do
+        now=now+.016;o.inputs(input,n%2==0);unspent()
+    end
+    keyState[handoff_vk]=false
+    tick(3,.016);o.inputs(input,false);o.inputs(input,false)
+    unspent()
+    assert(not mod.hotkey.release_required and not cb.hotkey.release_required)
+    local row=assert(mod.stats.player.handoffs[handoff_vk==90 and "wp09_driver" or "wp09_boost"])
+    assert(row.frames>0 and row.generation==mod.stats.player.generation and row.from~="wp09")
+    assert(row.release_offered==row.offered and row.release_paid==row.paid and not row.next_paid)
+end
 release()
 assert(cb.cfg.driver_key==90 and o.ready and o.initialized and not o.paused)
 local function start()
@@ -287,6 +314,15 @@ if cb_case:sub(1,2)=="g_" then
         keyState[71]=value
         o.inputs(input,false)
     end
+    if handoff_vk then
+        key(true);key(true);key(false)
+        assert(o.neutral and changes==1 and ledger.reserve==300 and not o.neutral.g_restart)
+        o.maintain_neutral()
+        assert(ledger.reserve==200 and ledger.serial==1 and mod.stats.weapon_sdk.paid==1)
+        local row=mod.stats.player.handoffs.wp09_boost
+        assert(row.next_paid==1 and row.next_offered==1 and row.route=="neutral")
+        assert(mod.stats.errors==0 and not mod.stats.weapon_sdk.pending);return
+    end
     if cb_case=="g_twice" then
         -- Direct shield entry. Start via the key, then reproduce the two
         -- distinct G restarts, including one point of normal recovery.
@@ -327,6 +363,18 @@ if cb_case:sub(1,2)=="g_" then
     if cb_case=="g_swap" then mode=api.axe_mode end
     if cb_case=="g_lost" then pose.dead=true end
     if cb_case=="g_reject" then o.current_state.category=2;o.current_state.index=23 end
+    if cb_case=="g_damage" then
+        o.current_state={category=0,index=17,action="app.PlayerCommonAction.cDamaged"}
+        o.maintain_neutral()
+        assert(not req.pose_ready and not o.neutral and not mod.stats.weapon_sdk.pending)
+        assert(ledger.reserve==200 and ledger.serial==prior and cues==0)
+        stow(false);key(false);key(true);key(false)
+        assert(o.neutral and o.neutral~=req)
+        o.maintain_neutral()
+        assert(ledger.reserve==100 and ledger.serial==prior+1 and cues==1)
+        assert(not mod.stats.weapon_sdk.pending and mod.stats.errors==0)
+        return
+    end
     if cb_case=="g_shrink" then count=1 end
     if cb_case=="g_late_block" then blocked=true end
     if cb_case=="g_miss" then pose.motion=-1;now=now+.6 end
@@ -441,6 +489,16 @@ local function confirm_driver()
     control.session=nil
 end
 if cb_case=="sword" or cb_case=="axe" then
+    if handoff_vk then
+        press(true);press(true)
+        assert(calls==1 and control.pending and ledger.reserve==300)
+        o.current_state={category=2,index=axe and api.axe_attack_index or api.quick_attack_index}
+        confirm_driver();press(true)
+        assert(calls==1 and ledger.reserve==200 and ledger.serial==1 and mod.stats.weapon_sdk.paid==1)
+        local row=mod.stats.player.handoffs.wp09_driver
+        assert(row.next_paid==1 and row.next_offered==1 and row.route==route)
+        assert(mod.stats.errors==0 and not mod.stats.weapon_sdk.pending);return
+    end
     start()
     local serial=ledger.serial
     press(true)

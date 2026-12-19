@@ -1,14 +1,16 @@
-# WB14 L0 2.0.0-rc.6-hotfix.9 单人测试版
+# WB14 L0 2.0.0 · 单人玩家版
 
 WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽位用于分工。太刀、盾斧和操虫棍各有实机验证记录，双刀已接入二代观察包并完成离线验证。
 
-**[Windows 安装助手 1.1.0](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/WB14-Setup-1.1.0-win-x64.zip) · [手动安装包](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/WB14-L0-2.0.0-rc.6-hotfix.9.zip) · [校验值](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/SHA256SUMS.txt) · [发布说明](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.6-hotfix.9)**
+**[安装与撤回](docs/INSTALLER.md) · [玩家包与 SHA-256](docs/L0_STANDALONE.md#发布文件-sha-256) · [GitHub 发布页](https://github.com/OranImp/Wilds-Bracer-WB14/releases)**
+
+本页对应 `WB14-L0-2.0.0.zip` 和 `WB14-Setup-1.2.0-win-x64.zip`。请按文件名选同一批次的包和校验表。发布页若仅有 [hotfix.9](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.6-hotfix.9)，请按该版本的说明使用助手 1.1.0。
 
 盾斧和操虫棍可独立运行。需要匹配游戏的 REFramework 和松散文件加载，D2D 可选，用于显示格数、秒数与盾斧覆盖层。太刀扩展需自备完整 [Ascendance Long Sword 1.20](https://www.caimogu.cc/post/2543355.html)。原始 rc.6 因界面创建异常已撤回，请勿使用或混装。
 
-**安装**　退出游戏，解压助手，运行 `WB14-Setup.exe`。选中游戏根目录，点“检查”，再查看“安装 / 修复”预览。助手内含同版玩家包，和手动安装二选一。程序未签名，先核对 [SHA-256](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/SHA256SUMS.txt)。[安装、升级与撤回说明](docs/INSTALLER.md)
+**安装**　助手与手动安装二选一。助手未签名，先对照同一批次的 `SHA256SUMS.txt` 核对压缩包。退出游戏，将助手解压到游戏目录外，运行 `WB14-Setup.exe`。选择游戏根目录，点击“检查”，再查看“安装 / 修复”预览。
 
-**从旧版升级**　由模组管理器安装时请先在管理器中停用旧 WB14。手动安装的 rc.3、rc.3-hotfix.1 或 HUD02 与本版有两份脚本、一份字体和 36 份新增资源的差异。先备份，核对预览后再允许替换。进入单人场景，按 F9 核对标题中的 `hotfix.9`。
+**从旧版升级**　使用模组管理器的玩家先在原管理器停用旧 WB14。手动或助手安装的完整 rc.6-hotfix.8、.9、.10 只需成对替换两份 Lua。rc.3、rc.3-hotfix.1 和 HUD02 还要替换字体并新增 36 份私有资源。先备份，预览相符后再允许替换。重启后进入单人场景，按 F9 核对 `v2.0.0`。
 
 **保留 P0 测试环境**　[rc.3-hotfix.1 及助手 1.0.1](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.3) 仍供原测试组使用。旧助手和旧差分包只适用于对应版本。
 
@@ -18,18 +20,18 @@ WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽�
 
 [开发指南](bench/GUIDE.md) · [接口](bench/CONTRACT.md) · [武器登记](docs/registry/weapons.csv) · [贡献说明](CONTRIBUTING.md) · [MIT License](LICENSE)
 
-**后续武器从最新 [`main`](https://github.com/OranImp/Wilds-Bracer-WB14/tree/main) 派生功能分支，向 `main` 提交草稿 PR。** 记录基线提交，使用同一检出的生成器和[观察 SDK](docs/L0_SDK.md)，清单版本以当前检出的 `L0_SDK_VERSION` 为准。已有 alpha.2、rc.2、rc.3 或 rc.4 插件按[迁移步骤](bench/GUIDE.md#迁移已有观察器)更新。
+**后续武器从最新 [`main`](https://github.com/OranImp/Wilds-Bracer-WB14/tree/main) 派生功能分支，向 `main` 提交草稿 PR。** 记录基线提交，使用同一检出的生成器和[观察 SDK](docs/L0_SDK.md)，清单版本以当前检出的 `L0_SDK_VERSION` 为准。已有 alpha.2、rc.2、rc.3、rc.4 或 rc.5 插件按[迁移步骤](bench/GUIDE.md#迁移已有观察器)更新。
 
 | 用途 | 构建命令 | 内容 |
 |---|---|---|
 | 开发新武器 | `python -B build.py --l0-sdk` | 只读观察。可按武器启用独立输入和姿势诊断。缺失的原生数值保留为空。 |
 | 复核同名动作 | `python -B build.py --l0-sdk --trace-entry` | 单独构建 EntryTrace。只增加本地进入调用计数，不读取动作参数、不下发请求。 |
-| 独立玩家包 rc.6-hotfix.9 | `python -B build.py --l0-player <WB14-zip> --standalone --hud-template <catalog>` | 使用已备好的模型和音画素材构建。玩家可单独使用盾斧和操虫棍，完整太刀 1.20 可选。见[输入和验收](docs/L0_STANDALONE.md)。 |
+| 独立玩家包 2.0.0 | `python -B build.py --l0-player <WB14-zip> --standalone --hud-template <catalog>` | 使用已备好的模型和音画素材构建。玩家可单独使用盾斧和操虫棍，完整太刀 1.20 可选。见[输入和验收](docs/L0_STANDALONE.md)。 |
 | 1.20 兼容玩家包 | `python -B build.py --l0-player <zip>` | 太刀 1.20、盾斧和虫棍的玩家宿主。依赖与资源见[玩家版说明](docs/L0_PLAYER.md)。 |
 
-以上产物共用 rc.5 接口，玩家构建名另列。分开构建，一次只装其中一个。新增观察器不会自动进入玩家版。用 `python -B bench/wb.py inspect` 查看各武器的观察模块、归属和玩家路线。
+以上产物共用 2.0.0 接口。独立玩家版的构建号为 `2.0.0`，需要太刀的兼容版为 `2.0.0+companion`。分开构建，一次只装其中一个。新增观察器不会自动进入玩家版。用 `python -B bench/wb.py inspect` 查看各武器的观察模块、归属和玩家路线。
 
-## [独立玩家版 2.0.0-rc.6-hotfix.9](docs/L0_STANDALONE.md)
+## [独立玩家版 2.0.0](docs/L0_STANDALONE.md)
 
 装有完整 Ascendance Long Sword 1.20 时，由原作者插件负责太刀和原生界面。盾斧和操虫棍沿用各自的动作和扣费，L0 负责输入、切换、通用护腕、回充与 GUI025000。本人处决伤口回四分之一格，增幅中每次另补 10 秒，和盾斧角力共用三次补时机会。**闪避延迟默认关闭，太刀仍在可选范围内。** 需要时按 F9，在按键页选择“操虫棍和太刀”或“所有已接入武器”。旧配置不会自动开启该延迟。
 
@@ -39,17 +41,19 @@ WB14 是《怪物猎人 荒野》的增幅护腕开发项目。14 个武器槽�
 
 **护腕显示**　在 F9「HUD 与通用」确认总开关和“显示当前武器的护腕、动画和火花”都已勾选。当前武器隐藏时，其他页也能恢复显示。太刀新招式、命中与护腕的[本地音量补丁](docs/L0_STANDALONE.md#太刀-120-可选音量补丁)单独生成，HUD 提示声保持原样。
 
-**实机进度**　[hotfix.8 独立短测](docs/L0_STANDALONE.md#hotfix8-独立短测结果)已确认两把武器的主槽、格数、倒计时、护腕与 HUD 提示声，虫棍收尾声正常。实体护腕与蓝色火花已有前轮确认。hotfix.9 保留这套资源，修正首次读取设置和状态写入重试，通过离线回归，尚未进游戏复测。[共存记录](docs/L0_STANDALONE.md#2026-12-19-单人共存测试)对应更早的构建。
+**本版变更**　保留 hotfix.9 的设置读取与状态写入修复，合入 hotfix.10 的中断处理。盾斧和虫棍受击中断后，迟到的 Z 招式回执不会补扣，虫棍等待组合键时也会撤销这次 G 输入。换武器时仍按着的键要先松开。见[五项核对方法](docs/L0_STANDALONE.md#回充持键切换与受击中断)。
 
-请使用同一次构建的脚本、字体、HUD 和效果，按清单整组核对。查看[独立版验收、依赖、构建与恢复](docs/L0_STANDALONE.md)或[旧版兼容说明](docs/L0_PLAYER.md)。仓库不附带原作者 1.20，请勿叠装多份 WB14 入口。
+**实机记录**　[2.0.0 单人共存短测](docs/L0_STANDALONE.md#200-单人共存短测)覆盖虫棍大车轮及盾斧三条付费路线。盾斧的主槽、倒计时、实体、蓝色火花及开关声正常，虫棍确认声音和开合动作。无太刀提供方时的音画记录见 [hotfix.8 独立短测](docs/L0_STANDALONE.md#hotfix8-独立短测结果)。
+
+请使用同一次构建的脚本、字体、HUD 和效果，按清单整组核对。查看[独立版验收、依赖、构建与恢复](docs/L0_STANDALONE.md)或[兼容包说明](docs/L0_PLAYER.md)。仓库不附带原作者 1.20，请勿叠装多份 WB14 入口。
 
 ## 当前可验证的内容
 
 | 路径 | 作用 | 限制 |
 |---|---|---|
-| [独立玩家版 2.0.0-rc.6-hotfix.9](docs/L0_STANDALONE.md) | 盾斧和操虫棍可单独使用底座和配套音画，完整 1.20 可选。 | 最新脚本已离线验证，音画实机证据来自 hotfix.8。 |
-| [兼容玩家版 2.0.0-rc.5](docs/L0_PLAYER.md) | 三把武器共用一个宿主。盾斧和虫棍区分直接增幅与拔刀出招，太刀保留 1.20。 | 需要完整 1.20 和匹配的本地资源。收刀 Z 修复、虫棍音画和跨武器实战仍待实机验收。 |
-| [L0 观察 SDK 2.0.0-rc.5](docs/L0_SDK.md) | 观察本地猎人、武器切换、输入、原生储备、增幅序号和 GUI025000 状态。提供护腕动画来源选择接口。 | 独立观察包不执行战斗动作。缺少已验证的原生请求入口时返回 `unavailable`。 |
+| [独立玩家版 2.0.0](docs/L0_STANDALONE.md) | 盾斧和操虫棍可单独使用底座和配套音画，完整 1.20 可选。 | 2.0.0 已做单人共存短测，无太刀环境的实测记录来自 hotfix.8。 |
+| [兼容玩家版 2.0.0+companion](docs/L0_PLAYER.md) | 三把武器共用一个宿主。盾斧和虫棍区分直接增幅与拔刀出招，太刀保留 1.20。 | 需要完整 1.20 和匹配的本地资源。收刀 Z 修复、虫棍音画和跨武器实战仍待实机验收。 |
+| [L0 观察 SDK 2.0.0](docs/L0_SDK.md) | 观察本地猎人、武器切换、输入、原生储备、增幅序号和 GUI025000 状态。提供护腕动画来源选择接口。 | 独立观察包不执行战斗动作。缺少已验证的原生请求入口时返回 `unavailable`。 |
 | [盾斧 CB07 兼容候选](docs/CB07.md) | 在固定 HUD02 基线上保留武器引擎，处理 G 重开动作、新版计时与储备显示，以及直接进场时的前臂特效。 | 直接以盾斧进场已确认特效可见。实测为收刀 G 首开、拔刀 Z 重开，拔刀 G 重开仅通过离线测试。完整构建需要指定的 HUD02 输入包。 |
 | [双刀 wp02](docs/wp02.md) | 原观察器只在可信的增幅区间内记录裂空回避第一段候选。独立诊断可记录普通鬼人闪身和按键前后帧。 | 未接入玩家版。普通动作、同名进入和音画都不能证明增幅成功。 |
 | [历史兼容回归](bench/EXISTING.md) | 单独检查既有盾斧和操虫棍逻辑。 | 仅用于维护。新插件使用二代清单。 |
@@ -75,14 +79,14 @@ python -B bench/selftest.py --l0
 python -B build.py --l0-sdk
 ```
 
-以上命令生成观察包 `dist/WB14-L0-SDK-2.0.0-rc.5.zip` 并运行本地模拟。持有指定 HUD02 和原作者 1.20 包时，在同一目录构建玩家版。
+以上命令生成只读观察包 `dist/WB14-L0-SDK-2.0.0.zip`。开发者持有[固定资源、目录模板和完整 1.20 素材来源](docs/L0_STANDALONE.md#离线构建)时，可在本地生成独立玩家包。将下列文件名换成本机路径。
 
 ```powershell
-python -B tests/check_player.py --hud02 WB14-L0-115-HUD02.zip --ascendance Ascendance_Long_Sword_v1.20_FMM.zip
-python -B build.py --l0-player WB14-L0-115-HUD02.zip --ascendance Ascendance_Long_Sword_v1.20_FMM.zip
+python -B build.py --l0-player WB14-AllWeapons-Fluffy.zip --standalone --hud-template wp00_eua.user.3 --ascendance Ascendance_Long_Sword_v1.20_FMM.zip
+python -B tests/check_installer.py --catalog-only
 ```
 
-没有 HUD02 时可用[固定版本公开资源与本地模板](docs/L0_PLAYER.md#可复现构建)。完整包、HUD02 两脚本更新和校验清单位于 `dist/l0-player/` 下。所有命令都不会自动安装或启动游戏。实机只在授权的单人环境中测试，先备份并演练恢复。
+独立包及 `manifest.json` 位于 `dist/l0-player/` 下的同一摘要目录。独立包只生成完整 ZIP。需要完整太刀的[兼容包](docs/L0_PLAYER.md#可复现构建)另行构建，勿混用两套脚本或清单。以上命令不会安装或启动游戏。实机只在授权的单人环境中测试，先备份并演练恢复。
 
 ## 历史版本
 
