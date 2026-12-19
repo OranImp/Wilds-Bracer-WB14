@@ -123,9 +123,19 @@ local function check_evades()
     press("candidate_switched")
     fresh(front);motionFrame=1;press("uncertain_action")
     -- Neither a first dodge from aiming nor the ordinary family qualifies.
+    -- Session 214815, presses 11/12/17. The fixture supplies boost state only.
+    -- Entering Back from AimWalk does not establish a follow-up from Back.
+    for _,frames in ipairs({{21.991,.893},{41.019,.851},{11.682,.846}}) do
+        view("cAimWalk",153,473,1,20,frames[1]);step()
+        view("cJustDodgeBack",49,89,2,20,frames[2])
+        local back=press("prev_not_entry")
+        assert(back.before.mot==473 and back.after.mot==89 and back.after.idx==49)
+        assert(back.before.frame==frames[1] and back.after.frame==frames[2])
+    end
+    assert(state().evade_candidates==9)
     local misses={
         {"cKijinDodge",42,64},{"cKijinDodgeFront",43,64},{"cKijinDodgeBack",44,64},
-        {"cKijinDodgeLeft",45,65},{"cKijinDodgeRight",46,66},{"cJustDodgeBack",49,86},
+        {"cKijinDodgeLeft",45,65},{"cKijinDodgeRight",46,66},{"cJustDodgeBack",49,86},{"cJustDodgeBack",49,89},
         {"cJustDodgeAttack",52,325},{"cDodge",19,60,1},{"cDamage",0,0,3},
         {"cJustDodge",47,86,1},{"cJustDodge",48,86},{"cJustDodge",47,86,2,21},
         {"cJustDodgeFront",48,87},{"cJustDodgeLeft",50,88},{"cJustDodgeRight",51,87},
