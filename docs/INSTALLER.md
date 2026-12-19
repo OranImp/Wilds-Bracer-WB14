@@ -1,19 +1,19 @@
 # WB14 安装与卸载助手
 
-[Windows 安装助手 1.1.0](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/WB14-Setup-1.1.0-win-x64.zip) · [手动安装包](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/WB14-L0-2.0.0-rc.6-hotfix.9.zip) · [校验值](https://github.com/OranImp/Wilds-Bracer-WB14/releases/download/v2.0.0-rc.6-hotfix.9/SHA256SUMS.txt) · [发布说明](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.6-hotfix.9) · [玩家说明](L0_STANDALONE.md)
+[本版文件与 SHA-256](L0_STANDALONE.md#发布文件-sha-256) · [GitHub 发布页](https://github.com/OranImp/Wilds-Bracer-WB14/releases) · [旧版 hotfix.9](https://github.com/OranImp/Wilds-Bracer-WB14/releases/tag/v2.0.0-rc.6-hotfix.9)
 
-助手 1.1.0 内含同一份 **WB14 L0 2.0.0-rc.6-hotfix.9 独立玩家包**。适用于 Windows x64 和 .NET Framework 4.8，无需 Python。程序未签名，仅供单人测试。先核对来源和压缩包摘要，与发布页的 `SHA256SUMS.txt` 同名条目比对。压缩包内另有文件校验表。
+助手 1.2.0 内含同一份 **WB14 L0 2.0.0 独立玩家包**。适用于 Windows x64 和 .NET Framework 4.8，无需 Python。程序未签名，仅供单人测试。先核对来源和压缩包摘要，与发布页的 `SHA256SUMS.txt` 同名条目比对。压缩包内另有文件校验表。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath '.\WB14-Setup-1.1.0-win-x64.zip'
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\WB14-Setup-1.2.0-win-x64.zip'
 ```
 
 ## 盾斧加载与框架版本
 
-若 F9 诊断出现 `wp09.load` 或找不到 `wb14.wp09_engine`，先退出游戏，用助手 1.1.0 检查实际安装目录。玩家入口会先定位盾斧模块，等猎人稳定后再执行。无需另装 `wb14.dll` 或 `wp09_engine.dll`。
+若 F9 诊断出现 `wp09.load` 或找不到 `wb14.wp09_engine`，先退出游戏，用助手 1.2.0 检查实际安装目录。玩家入口会先定位盾斧模块，等猎人稳定后再执行。无需另装 `wb14.dll` 或 `wp09_engine.dll`。
 
-1. 手动安装的 rc.3、rc.3-hotfix.1 或 HUD02 预期显示 **242/281**。同版共用文件原样保留，升级需替换两份 Lua 和一份 `WB14UI-v1.ttf`，新增 36 份私有资源。从独立版 hotfix.8 升级只需更新两份 Lua。先备份，再勾选“备份并替换不同的玩家文件”，核对预览。若由模组管理器接管，请先在管理器中停用旧 WB14，改装完整新版。
-2. 如果缺少 `reframework/autorun/wb14/wp09_engine.lua`，使用助手补齐。出现其他不同文件时先核对归属和备份。重启游戏，按 F9 核对标题包含 `hotfix.9`。仅切换武器不会重新加载脚本。
+1. 手动安装的 rc.3、rc.3-hotfix.1 或 HUD02 预期显示 **242/281**。同版共用文件原样保留，升级需替换两份 Lua 和一份 `WB14UI-v1.ttf`，新增 36 份私有资源。完整的 rc.6-hotfix.8、.9 和 .10 预期显示 **279/281**，只需更新两份 Lua。只有统一入口和盾斧引擎的摘要成对匹配，助手才会在入口那一行标明这些旧版本。先备份，再勾选“备份并替换不同的玩家文件”，核对预览。若由模组管理器接管，请先在管理器中停用旧 WB14，改装完整新版。
+2. 如果缺少 `reframework/autorun/wb14/wp09_engine.lua`，使用助手补齐。出现其他不同文件时先核对归属和备份。重启游戏，按 F9 核对标题包含 `v2.0.0`。仅切换武器不会重新加载脚本。
 3. 双击“REFramework”查看磁盘 DLL 的构建号和核验状态。助手会单独列出可读的 `reframework_revision.txt` 及 `re2_framework_log.txt` 头部提交号。出现“记录不同”时，可能是刚更换了框架或版本文件过期。先核对当前 DLL，再重启游戏复查。助手不会改写这两份记录。
 4. 若仍失败，请附上 F9 报错、两份 Lua 的检查结果和助手内的 REF 版本信息。分享日志前可隐去本机路径。
 
@@ -46,7 +46,7 @@ REFramework [#1863](https://github.com/praydog/REFramework/pull/1863) 修复了�
 
 ## 卸载和恢复
 
-手动旧版升级后，默认卸载会从备份还原升级前的文件，保留已存在的其他同版文件。请勿同时勾选移除这些文件。由旧助手安装的文件沿用原有安装记录。若旧助手操作曾中断，先用原版本撤回，再升级。
+手动旧版升级后，默认卸载会从备份还原升级前的文件，保留已存在的其他同版文件。请勿同时勾选移除这些文件。由旧助手安装的文件沿用首次安装记录，卸载时恢复到该次安装前。若旧助手操作曾中断，先用原版本撤回，再升级。
 
 - 使用原 Windows 用户检查同一目录，选择“卸载 WB14”。默认只移除助手安装且内容未变的文件，按已验证的备份恢复安装前被替换的内容。同版手动安装文件默认保留。如需一起卸载，在“修复选项”中显式勾选包括手动安装文件，仍须匹配此版入口或引擎。
 - 改动过的资源保留。若统一入口或盾斧引擎内容不同，先备份个人修改，核实并恢复对应的一对脚本，再卸载。助手不清空目录，不删除个人配置、存档、其他模组、共享前置或加载开关。
@@ -72,21 +72,21 @@ REFramework [#1863](https://github.com/praydog/REFramework/pull/1863) 修复了�
 ```powershell
 $game = Read-Host '填写游戏根目录'
 $report = Join-Path $env:TEMP ('WB14-scan-' + [guid]::NewGuid().ToString('N') + '.log')
-$proc = Start-Process -FilePath '.\WB14-Setup.exe' -ArgumentList ('scan --game "' + $game.Trim('"').TrimEnd('\') + '"') -RedirectStandardOutput $report -Wait -PassThru
+$proc = Start-Process -FilePath '.\WB14-Setup.exe' -ArgumentList ('scan --game "' + $game.Trim('"').TrimEnd('\') + '"') -RedirectStandardOutput $report -WindowStyle Hidden -Wait -PassThru
 Get-Content -LiteralPath $report -Encoding UTF8
 $proc.ExitCode
 ```
 
 `scan` 只读。`install`、`repair`、`deps`、`uninstall`、`recover` 默认预览，明确添加 `--apply` 才执行。`--game` 指定游戏目录或 EXE，省略时要求唯一 Steam 候选。安装和修复可加 `--asc`、`--ref`、`--d2d` 及 `--loader`。`--replace` 限安装和修复玩家文件，`--include-existing` 只限卸载。退出码 0 表示所选操作正常完成，1 表示异常，2 表示仍有待核对或保留项，3 表示本次操作被阻止。
 
-构建与回归使用 Windows x64、.NET Framework C# 编译器和 Python 3.12+。将发布页的玩家 ZIP 和 `manifest.json` 放在同一输入目录，脚本验证固定 SHA-256。示例在仓库根执行。
+构建与回归使用 Windows x64、.NET Framework C# 编译器和 Python 3.12+。将同一构建的玩家 ZIP 和 `manifest.json` 放在同一输入目录，脚本验证固定 SHA-256。示例在仓库根执行。
 
 ```powershell
-$player = Join-Path (Read-Host '填写本地输入目录') 'WB14-L0-2.0.0-rc.6-hotfix.9.zip'
+$player = Join-Path (Read-Host '填写本地输入目录') 'WB14-L0-2.0.0.zip'
 python -B tests/check_installer.py --player "$player" --preview
 python -B tools/build_installer.py --player "$player"
 ```
 
-可同时提供 `--ascendance`（完整 1.20）、`--ref` 和 `--d2d` 本地输入，测试纯底座及完整前置的安装、补缺、冲突与保留。`--rc3`、`--p0`、`--previous` 分别接 rc.3、rc.3-hotfix.1 和独立 hotfix.8 玩家 ZIP。`--hud02` 只取 HUD02 的历史 WB14 文件，排除旧太刀。卸载后逐项核对原始摘要。用例还覆盖长路径备份、目录变更、预览、拒绝越界、日志导出、失败和跨进程撤回。请保持游戏关闭。
+可同时提供 `--ascendance`（完整 1.20）、`--ref` 和 `--d2d` 本地输入，测试纯底座及完整前置的安装、补缺、冲突与保留。`--rc3`、`--p0`、`--previous`、`--hotfix9`、`--hotfix10` 依次接 rc.3、rc.3-hotfix.1、rc.6-hotfix.8、.9 和 .10 的玩家 ZIP。hotfix.9 另测沿用旧助手安装记录的升级和卸载。`--hud02` 只取 HUD02 的历史 WB14 文件，排除旧太刀。卸载后逐项核对原始摘要。用例还覆盖长路径备份、目录变更、预览、拒绝越界、日志导出、失败和跨进程撤回。请保持游戏关闭。
 
-`python -B tests/check_installer.py --catalog-only` 可在 CI 离线核对[版本表](../tools/installer/ref-nightlies.txt)和[已验证 DLL 清单](../tools/ref_builds.py)。版本表来源于 [REFramework 官方 Nightly 发布标签](https://github.com/praydog/REFramework-nightly/releases)，含 2025-04-05 至 2026-12-13 期间收录的 175 个提交。它只用来识别构建。新 DLL 必须独立核验摘要。构建输出在 `dist/installer/<摘要前缀>/`，包含助手 ZIP 及独立校验值。只提交源码和测试，不提交二进制文件、第三方原件或本机日志。
+`python -B tests/check_installer.py --catalog-only` 可在 CI 离线核对[版本表](../tools/installer/ref-nightlies.txt)和[已验证 DLL 清单](../tools/ref_builds.py)。版本表来源于 [REFramework 官方 Nightly 发布标签](https://github.com/praydog/REFramework-nightly/releases)，含 2025-04-05 至 2026-12-13 期间收录的 175 个提交。它只用来识别构建。新 DLL 必须独立核验摘要。构建输出在 `dist/installer/<摘要前缀>/`，包含助手 ZIP 及独立校验值。本地重新编译时，EXE 和助手 ZIP 的摘要可能因编译与归档时间而变化。按当次构建核对内置玩家包和清单，分发时使用同批次的 `SHA256SUMS.txt`。只提交源码和测试，不提交二进制文件、第三方原件或本机日志。

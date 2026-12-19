@@ -16,6 +16,13 @@ do
         if not receipt then return false end
         local entered,finished=spec.on_entered,spec.on_finished
         spec.wb14_receipt=receipt
+        if driver then
+            spec.wait_for_entry=function(cat,idx,short)
+                if p.wait_for_spiral(cat,idx,short) then return true end
+                api.cancel(receipt)
+                return false
+            end
+        end
         spec.on_entered=function(session)
             if not session or session~=mod.motion_player.active or session.spec~=spec
                 or session.awaiting_entry or session.pose_pending then return false end

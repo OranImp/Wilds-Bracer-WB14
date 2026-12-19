@@ -7,6 +7,17 @@ from pathlib import Path
 
 
 COST = {"wp09": 100, "wp10": 200}
+TARGETS = ("small", "natural", "four_wounds")
+MAX_STEP = .25  # policy.advance rejects longer frames
+
+
+def numbers(row, *fields):
+    return all(type(row.get(k)) in (int, float) and math.isfinite(row[k]) for k in fields)
+
+
+def identified(row):
+    return (isinstance(row, dict) and isinstance(row.get("weapon"), str) and row["weapon"] in COST and
+            all(type(row.get(k)) is int and row[k] >= 0 for k in ("generation", "serial")))
 
 
 def close(actual, wanted):
@@ -14,7 +25,8 @@ def close(actual, wanted):
 
 
 def check_balance(row, cost, raw, scale):
-    if not (0 <= row["before"] <= cost * 3 and 0 <= row["after"] <= cost * 3):
+    if (not numbers(row, "before", "after", "requested", "points")
+            or not (0 <= row["before"] <= row["after"] <= cost * 3)):
         return False
     expected = min(raw * scale, cost * 3 - row["before"])
     return (close(row["requested"], raw) and close(row["points"], expected)
@@ -24,25 +36,51 @@ def check_balance(row, cost, raw, scale):
 def audit(snapshots):
     seen = {"hits": {}, "rewards": {}}
     groups, amounts, timed = {}, Counter(), {}
+    examples = {wp: {} for wp in COST}
     errors = []
+
+    def remember(kind, records, key, row):
+        if key not in records:
+            records[key] = row
+        elif records[key] is not None and records[key] != row:
+            errors.append([kind, key, "changed receipt"])
+            records[key] = None  # Neither version can be used as evidence.
+
     for st in snapshots:
         for key in seen:
+            total = st.get("contacts") if key == "hits" else (
+                st["wounds"] + st.get("clashes", 0) if "wounds" in st else None)
             for row in st.get("recent_" + key) or ():
-                n = row["seq"]
-                if n in seen[key] and seen[key][n] != row:
-                    errors.append([key, n, "changed receipt"])
-                seen[key][n] = row
-        for window in (st.get("timed") or {}).values():
-            timed[window["weapon"], window["mode"], window["generation"], window["time"]] = window
+                n = row.get("seq") if isinstance(row, dict) else None
+                if type(n) is not int or n < 1 or (total is not None and n > total):
+                    errors.append([key, n, "invalid sequence"])
+                    continue
+                remember(key, seen[key], n, row)
+        for label, window in (st.get("timed") or {}).items():
+            if (not identified(window) or not numbers(window, "time") or window.get("mode") not in ("combat","natural")
+                    or label != window["weapon"] + "_" + window["mode"]):
+                errors.append([label, "invalid time window identity"])
+                continue
+            remember("timed", timed, (label, window["generation"], window["time"]), window)
     for n,r in sorted(seen["hits"].items()):
+        if r is None:
+            continue
+        if not identified(r) or r.get("phase") not in ("active", "inactive", "ending"):
+            errors.append(["hits", n, "invalid identity or phase"])
+            continue
         wp = r["weapon"]
         cost = COST[wp]
         if r.get("fallback"):
             amounts[wp + ".fallback"] += 1
             continue
         category = r.get("category")
-        if category not in (0, 1) or type(r.get("weak")) is not bool:
+        if type(category) is not int or category not in (0, 1) or type(r.get("weak")) is not bool:
             errors.append(["hits", n, "unidentified target or part"])
+            continue
+        if (not numbers(r, "attack", "fixed") or min(r["attack"], r["fixed"]) < 0
+                or r["attack"] + r["fixed"] <= 0 or (wp == "wp09" and r["attack"] <= 0)
+                or (r.get("before") != 3*cost and not numbers(r, "focus"))):
+            errors.append(["hits", n, "missing damage or focus"])
             continue
         # Compare directly to the 1.20 attack and class coefficients converted
         # into one stock of this weapon. A full stock can mask the actual rate.
@@ -54,17 +92,26 @@ def audit(snapshots):
         if r["phase"] == "active":
             base /= 5
         focus = r.get("focus", 1)
-        if not 1 <= focus <= 4 or not check_balance(r, cost, base, focus):
+        if type(focus) not in (int, float) or not 1 <= focus <= 4 or not check_balance(r, cost, base, focus):
             errors.append(["hits", n, "balance"])
             continue
         target = "small" if category else "large"
         part = "weak" if r["weak"] else "normal"
         status = "capped" if close(r["after"], cost * 3) else r["phase"]
         amounts[f"{wp}.{target}.{part}.{status}"] += 1
+        if category == 1 and status != "capped" and r["points"] > 0:
+            examples[wp].setdefault("small", r)
     for n,r in sorted(seen["rewards"].items()):
+        if r is None:
+            continue
+        if (not identified(r) or r.get("phase") not in ("active", "inactive", "ending")
+                or not numbers(r, "seconds", "timer_before", "timer_after")
+                or type(r.get("count")) is not int):
+            errors.append(["rewards", n, "invalid identity, phase or timer"])
+            continue
         wp = r["weapon"]
         cost = COST[wp]
-        event = r["kind"]
+        event = r.get("kind")
         cap = r["count"]
         seconds = r["seconds"]
         if event not in ("wound", "clash") or (event == "clash" and wp != "wp09"):
@@ -73,8 +120,10 @@ def audit(snapshots):
         raw = cost / 4 if event == "wound" else 100
         if not check_balance(r, cost, raw, 1):
             errors.append(["rewards", n, "balance"])
-        if not 0 <= cap <= 3 or not close(r["timer_after"] - r["timer_before"], seconds):
+            continue
+        if not 0 <= cap <= 3 or r["timer_before"] < 0 or not close(r["timer_after"] - r["timer_before"], seconds):
             errors.append(["rewards", n, "timer"])
+            continue
         active = r["phase"] == "active" and r["timer_before"] > 0
         if not active:
             if seconds:
@@ -86,26 +135,55 @@ def audit(snapshots):
         if (seconds not in (0, increment) or (not seconds and cap != 3)
                 or (seconds and not cap)):
             errors.append(["rewards", n, "extension"])
+            continue
         if seq and seq[-1]["seq"] == n - 1:
             prior = seq[-1]["count"]
+            if r["timer_before"] > seq[-1]["timer_after"] + 1e-5:
+                errors.append(["rewards", n, "unrecorded extension"])
+                continue
             if cap != min(3, prior + 1) or seconds != (increment if prior < 3 else 0):
                 errors.append(["rewards", n, "extension limit"])
+                continue
         seq.append(r)
     for rows in groups.values():
-        if len(rows) >= 4 and rows[3]["seq"] == rows[0]["seq"] + 3:
-            if [x["count"] for x in rows[:4]] == [1,2,3,3] and [x["seconds"] for x in rows[:4]] == [10,10,10,0]:
-                amounts[rows[0]["weapon"] + ".four_wounds"] += 1
+        first = rows[:4]
+        if (len(first) == 4 and first[3]["seq"] == first[0]["seq"] + 3
+                and all(x["kind"] == "wound" for x in first)
+                and [x["count"] for x in first] == [1, 2, 3, 3]
+                and [x["seconds"] for x in first] == [10, 10, 10, 0]):
+            wp = first[0]["weapon"]
+            amounts[wp + ".four_wounds"] += 1
+            examples[wp].setdefault("four_wounds", first)
     for r in timed.values():
+        if r is None:
+            continue
         wp, mode = r["weapon"], r["mode"]
         rate = (4 if mode == "combat" else 1) * COST[wp] / 200
-        if (mode not in ("natural", "combat") or r["elapsed"] < 10 - 1e-6
+        if (not numbers(r, "elapsed", "before", "after", "rate", "focus", "points")
+                or not 10 - 1e-6 <= r["elapsed"] < 10 + MAX_STEP
+                or type(r.get("frames")) is not int or r["frames"] * MAX_STEP < r["elapsed"] - 1e-6
+                or not 0 <= r["before"] < r["after"] < 3 * COST[wp]
                 or not close(r["rate"], rate) or not 1 <= r["focus"] <= 4
                 or not close(r["points"], rate * r["focus"] * r["elapsed"])
                 or not close(r["after"] - r["before"], r["points"])):
             errors.append([wp, mode, "time window"])
         else:
             amounts[wp + ".timed." + mode] += 1
-    return {"counts": {k:len(v) for k,v in seen.items()}, "verified": dict(amounts), "errors": errors}
+            if mode == "natural":
+                examples[wp].setdefault("natural", r)
+    pending = [f"{wp}.{k}" for wp in COST for k in TARGETS if k not in examples[wp]]
+    return {"counts": {k:len(v) for k,v in seen.items()}, "verified": dict(amounts),
+            "examples": examples, "pending": pending, "errors": errors}
+
+
+def exit_status(report, required=()):
+    """Ordinary audits accept partial coverage. Explicit targets require all three receipts."""
+    if report["runtime_issues"] or report["audit"]["errors"]:
+        return 1
+    if required and (any(report["missing"].values()) or
+                     any(item.split(".")[0] in required for item in report["audit"]["pending"])):
+        return 2
+    return 0
 
 
 def hud_matches(wp, mode, hud, ledger):
@@ -157,10 +235,29 @@ def audio_counts(stats, mode):
     return result
 
 
+def handoff_state(row):
+    """Release and a later paid entry are independent pieces of evidence."""
+    if (not numbers(row, "generation", "offered", "paid", "frames") or row["frames"] < 1
+            or row.get("weapon") not in COST or not row.get("from") or row["from"] == row["weapon"]
+            or row.get("kind") not in ("driver", "boost", "both")):
+        return "invalid"
+    if "release_paid" not in row and "release_offered" not in row:
+        return "held"
+    if row.get("release_paid") != row["paid"] or row.get("release_offered") != row["offered"]:
+        return "changed_while_held"
+    routes = {"wp09": {"driver": ("sword", "axe"), "boost": ("neutral",)},
+              "wp10": {"driver": ("spiral",), "boost": ("gesture",)}}
+    if (row.get("next_paid") == row["paid"] + 1 and row.get("next_offered") == row["offered"] + 1
+            and row.get("route") in routes[row["weapon"]].get(row["kind"], ())):
+        return "released_then_paid"
+    return "released"
+
+
 def inspect(path, expected=None, standalone=False):
     series, issues, observations = [], [], []
     latest, cleanup, previous = {}, [], {}
     audio = {}
+    handoffs, interruptions = {}, {}
     reported = set()
     modes, route, peak = Counter(), [], Counter()
     for line in path.read_bytes().splitlines(keepends=True):
@@ -178,6 +275,23 @@ def inspect(path, expected=None, standalone=False):
                 peak[key] = max(peak[key], value)
         p = s.get("player", {})
         wp = p.get("active_wp")
+        for label, row in (p.get("handoffs") or {}).items():
+            state = handoff_state(row)
+            key = (label, row.get("generation"))
+            if state in ("invalid", "changed_while_held") and key not in reported:
+                reported.add(key)
+                issues.append([stamp, label, state])
+            handoffs[key] = dict(row, state=state)
+        # An exit could also be a dodge or voluntary cancellation. Keep the
+        # observed action for comparison with the player's account.
+        for weapon in COST:
+            driver = s.get(weapon + "_driver") or {}
+            for stage, prefix, name in (("input", "buffer_exit", "buffer_exit"), ("draw", "draw_exit", "draw_exit"),
+                                        ("entry", "interrupt", "interrupt_action")):
+                action = driver.get(name)
+                if action:
+                    key = (weapon, driver.get(prefix + "_generation"), driver.get(prefix + "_serial"), stage, action)
+                    interruptions.setdefault(key, [stamp, *key])
         if not route or route[-1] != wp:
             route.append(wp)
         a, m, b = (s.get(k,{}) for k in ("arm_motion","bracer_model","bracer"))
@@ -246,6 +360,7 @@ def inspect(path, expected=None, standalone=False):
     missing = {"hits":last.get("contacts",0)-result["counts"]["hits"],
                "rewards":last.get("wounds",0)+last.get("clashes",0)-result["counts"]["rewards"]}
     return dict(samples=len(series), modes=dict(modes), route=route, peak=dict(peak), changes=observations,
+                handoffs=list(handoffs.values()), interruptions=list(interruptions.values()),
                 missing=missing, audit=result, audio=audio, runtime_issues=issues, cleanup=cleanup, latest=latest)
 
 
@@ -254,6 +369,8 @@ if __name__ == "__main__":
     ap.add_argument("capture", type=Path)
     ap.add_argument("--build")
     ap.add_argument("--standalone", action="store_true", help="Require a confirmed absent adapter in every sample")
+    ap.add_argument("--require-recovery", choices=sorted(COST), nargs="+", default=[],
+                    help="Return 2 for missing receipts, small hit, natural window or four wounds on each selected weapon")
     ap.add_argument("--output", type=Path)
     args = ap.parse_args()
     report = inspect(args.capture, args.build, args.standalone)
@@ -261,5 +378,4 @@ if __name__ == "__main__":
         with args.output.open("x", encoding="utf-8") as out:
             json.dump(report, out, ensure_ascii=False, indent=2)
     print(json.dumps({k:v for k,v in report.items() if k!="changes"},ensure_ascii=False))
-    if report["runtime_issues"] or report["audit"]["errors"]:
-        raise SystemExit(1)
+    raise SystemExit(exit_status(report, args.require_recovery))

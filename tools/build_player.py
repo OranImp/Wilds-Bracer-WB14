@@ -16,8 +16,10 @@ from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
 from tools import player_font, player_registry, player_shared, player_arm, player_media
 
-PLAYER_BUILD = VERSION + "-hotfix.3" if VERSION == "2.0.0-rc.5" else VERSION
-STANDALONE_BUILD = "2.0.0-rc.6-hotfix.9" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
+# The public ZIP and the SDK share the release version. Keep the provider-only
+# pair distinct so mixed engines fail closed even when the SDK matches.
+PLAYER_BUILD = VERSION + "+companion"
+STANDALONE_BUILD = VERSION
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -660,6 +662,9 @@ def receipt_driver(text):
     edits = [
         (original, wrapped + source("player/wp09_payment") + "\n"),
         (entry, source("player/wp09_receipts") + "\n" + entry),
+        ("        if mod.driver115.requesting then return end\n",
+         "        if mod.driver115.requesting then return end\n"
+         "        if quick.pending or axe.pending then mod.driver115.check_entry(boost.current_state) end\n"),
         (submit, "        if keyboard then\n"
          "            s.wb14_neutral=true\n"
          '            if not mod.driver115.offer(s,"neutral") then return false end\n'

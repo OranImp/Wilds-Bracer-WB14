@@ -17,7 +17,7 @@ function hunterObj:call(name,...)
         draws=draws+1;pose(1,0,"cWpOn")
     elseif id._Category==2 and id._Index==22 then
         requests=requests+1
-        if player_case~="deferred" or requests>1 then pose(2,22,"cHoldAttackSuper") end
+        if not player_case:match("^deferred") or requests>1 then pose(2,22,"cHoldAttackSuper") end
     elseif id._Category==1 and id._Index==14 then
         exits=exits+1;pose(1,14,"cIdle")
     else error("unexpected action "..id._Category.."/"..id._Index) end
@@ -77,6 +77,7 @@ if start then
             pose(0,17,"cDamaged");sample(false)
             weaponDrawn=true;pose(1,14,"cIdle");tick(25,.016)
             assert(requests==0 and not plugin.driver_busy() and s.serial==0 and s.reserve==600)
+            assert(mod.stats.wp10_driver.draw_exit=="cDamaged" and mod.stats.wp10_driver.draw_exit_serial==0)
             return
         end
         if player_case=="dash_move" or player_case=="dash_tap_move" then pose(1,1,"cWpMoveOn") end
@@ -123,6 +124,19 @@ if player_case=="cadence" then
 end
 weaponDrawn=player_case~="retail"
 if weaponDrawn then pose(1,14,"cIdle") else pose(0,1,"cRun") end
+if player_case=="deferred_combo" then
+    -- Capture 15208. Keep the live source through the allowed cancel
+    -- window until the native carrier has actually entered.
+    pose(2,11,"cBatonSpinSlashSuper");curBankId=20;curMotId=260;motionFrame=26
+    sample(false);sample(false);sample(true)
+    local ticket=assert(mp.pending,"valid combo entry discarded")
+    sample(false)
+    assert(mp.pending==ticket and requests==1 and s.serial==0 and s.reserve==600)
+    pose(2,22,"cHoldAttackSuper");sample(false);tick(3,.016)
+    assert(mp.active and mp.active.stage=="spiral" and requests==1)
+    assert(s.serial==1 and s.reserve==400 and mod.stats.weapon_sdk.paid==1 and mod.stats.errors==0)
+    return
+end
 sample(false);sample(false);sample(true)
 if not weaponDrawn then
     assert(draws==1 and requests==0)
@@ -131,6 +145,24 @@ if not weaponDrawn then
     weaponDrawn=true
     sample(true)
     assert(draws==1)
+end
+if player_case=="deferred_damage" or player_case=="deferred_damage_hook" then
+    local pending=assert(mp.pending)
+    pose(0,17,"cDamaged")
+    if player_case=="deferred_damage_hook" then mp.on_action_enter(0,17,nil)
+    else sample(false) end
+    assert(now<pending.expires and not mp.pending and not mod.stats.weapon_sdk.pending,
+        "a hit before the spiral left a billable request")
+    local stats=mod.stats.wp10_driver
+    assert(stats.entry_cancelled==1 and stats.interrupt_action=="cDamaged" and stats.interrupt_serial==0)
+    pose(2,22,"cHoldAttackSuper");mp.on_action_enter(2,22,nil)
+    sample(false);tick(3,.016)
+    assert(not mp.active and requests==1 and s.serial==0 and s.reserve==600)
+    assert(mod.stats.weapon_sdk.paid==0 and not mod.input.peek() and exits==0)
+    pose(1,14,"cIdle");sample(false);sample(true);tick(3,.016)
+    assert(requests==2 and mp.active and s.serial==1 and s.reserve==400)
+    assert(mod.stats.weapon_sdk.paid==1 and mod.stats.errors==0)
+    return
 end
 if player_case=="deferred" then
     local pending=assert(mp.pending)

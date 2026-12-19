@@ -1,7 +1,7 @@
 {
   "id": "wp02",
   "module": "wp02_dual_blades.lua",
-  "sdk": "2.0.0-rc.5",
+  "sdk": "2.0.0",
   "diagnostics": "wp02_diagnostics.lua",
   "hud": "GUI025000",
   "bracer_animation": false

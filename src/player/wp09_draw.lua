@@ -12,6 +12,12 @@ do
     end
     function d.cancel_draw(reason)
         if not d.drawing then return end
+        if reason=="action_changed" or reason=="unconfirmed_draw" then
+            local s=boost.current_state
+            st.draw_exit=s and s.action
+            st.draw_exit_generation=d.drawing.generation
+            st.draw_exit_serial=d.drawing.serial
+        end
         d.drawing=nil
         st.cancelled=st.cancelled+1
         report(reason)
@@ -68,6 +74,29 @@ do
     local function pose_matches(h,s)
         local ok,matches=pcall(current,h,s)
         return ok and matches==true
+    end
+    -- A native request can outlive the draw. Once the hunter has entered a
+    -- different action, a delayed sword/axe entry must not spend that Z.
+    function d.check_entry(s)
+        local lane=quick.pending and quick or axe
+        local ticket=lane.pending
+        if not (ticket and ticket.driver_restart and ticket.wb14_receipt and s) then return end
+        if s.category==ticket.wb14_from_cat and s.index==ticket.wb14_from_idx then return end
+        local target=lane==quick and api.quick_attack_index or api.axe_attack_index
+        if s.category==2 and s.index==target then return end
+        if (s.category==1 or s.category==2) and boost.neutral_state(s) then return end
+        if s.category==1 and type(s.action)=="string" then
+            local name=s.action:match("([^.]+)$")
+            if (s.index==0 and name=="cWpOn") or (s.index==1 and name=="cWpMoveOn") then return end
+        end
+        if not pose_matches(mod.cache.hunter,s) or lane.pending~=ticket then return end
+        lane.pending=nil
+        d.cancel_receipt(ticket)
+        st.entry_cancelled=(st.entry_cancelled or 0)+1
+        st.interrupt_action=s.action
+        st.interrupt_generation=ticket.wb14_generation
+        st.interrupt_serial=ticket.boost_serial
+        report("entry_interrupted")
     end
     local function attack_busy()
         return quick.pending or quick.session or axe.pending or axe.session or axe.counter

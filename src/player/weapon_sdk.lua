@@ -40,6 +40,13 @@ do
     local function report(row,result)
         st.last={weapon=row.weapon,route=row.route,kind=row.kind,id=row.id,frame=update,
             serial=row.serial,generation=row.generation,result=result}
+        local samples=mod.stats.player.handoffs
+        local held=samples and samples[row.weapon.."_"..row.kind]
+        if held and held.generation==row.generation and held.release_paid and not held.next_paid and result=="paid" then
+            held.next_paid=st.paid
+            held.next_offered=st.offered
+            held.route=row.route
+        end
         mod.status_dirty=true
     end
     local function drop(reason)

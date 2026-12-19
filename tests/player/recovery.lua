@@ -68,6 +68,10 @@ local function pay()
     assert(s.duration==seconds and s.remaining==seconds and s.recovery_count==0)
 end
 s.phase="inactive";s.reserve=cost*2;s.remaining=0;s.duration=seconds
+local function focus(value)
+    if useCB then cb.skills.rate=function(key)return key=="focus" and value or 1 end
+    else b.skill_rates=function()return value,1 end end
+end
 if mode=="timed" then
     for _,label in ipairs({"natural","combat"}) do
         combat=label=="combat"
@@ -83,6 +87,44 @@ if mode=="timed" then
     s.reserve=cost*3-.01;b.policy.advance(owner,.25)
     assert(not st.passive and s.reserve==cost*3)
     pay();b.policy.advance(owner,.25);assert(not st.passive)
+elseif mode=="split_window" then
+    -- Neither combat, a change to the ledger, nor time spent paused can
+    -- finish a natural window. Use a non-divisor of ten on the last step.
+    local key=mod.active_plugin.id.."_natural"
+    local function step(dt)
+        now=now+dt
+        b.policy.advance(owner,dt)
+    end
+    combat=false
+    for i=1,39 do step(.25) end
+    combat=true;step(.1);combat=false;step(.2)
+    near(st.passive.elapsed,.2);assert(not st.timed[key])
+    break_wound();assert(not st.passive)
+    for i=1,39 do step(.25) end
+    local before=s.reserve
+    owner.paused=true;step(.2);step(.2);owner.paused=false
+    near(s.reserve,before)
+    for i=1,39 do step(.25) end
+    step(.2);assert(not st.timed[key])
+    step(.1)
+    local receipt=assert(st.timed[key])
+    near(receipt.elapsed,10.05);near(receipt.before,before)
+    near(receipt.points,10.05*cost/200);near(receipt.after,s.reserve)
+    assert(receipt.frames==41 and not st.passive)
+elseif mode=="focus_window" then
+    local key=mod.active_plugin.id.."_natural"
+    combat=false
+    for i=1,39 do b.policy.advance(owner,.25) end
+    local before=s.reserve
+    focus(1.25)
+    for i=1,39 do b.policy.advance(owner,.25) end
+    assert(not st.timed[key])
+    b.policy.advance(owner,.25)
+    local receipt=assert(st.timed[key])
+    near(receipt.before,before);near(receipt.elapsed,10);near(receipt.focus,1.25)
+    near(receipt.points,10*1.25*cost/200)
+    -- The wound grant ignores Focus even when the routine rate is boosted.
+    before=s.reserve;break_wound();near(s.reserve-before,quarter)
 elseif mode=="inactive" then
     break_wound()
     near(s.reserve,cost*2+quarter);assert(s.remaining==0 and st.wounds==1 and st.seconds==0)
@@ -94,6 +136,23 @@ elseif mode=="natural" then
     pay();local prior=s.reserve
     b.policy.advance(owner,.25)
     near(s.reserve,prior);near(s.remaining,seconds-.25)
+elseif mode=="capped_limit" then
+    pay();s.reserve=3*cost-3.5*quarter
+    for i=1,4 do
+        if i>1 then grow() end
+        b.policy.advance(owner,.1)
+        local before=s.remaining
+        break_wound()
+        near(s.remaining-before,i<4 and 10 or 0)
+        near(st.last.points,i<4 and quarter or quarter/2)
+    end
+    near(s.reserve,3*cost);assert(s.recovery_count==3 and st.wounds==4)
+elseif mode=="clash_fourth" then
+    pay();s.remaining=2
+    for i=1,3 do if i>1 then grow() end;break_wound() end
+    assert(useCB and cb.rewards.claim("clash","valid"))
+    assert(s.remaining==32 and s.recovery_count==3 and st.last.kind=="clash")
+    assert(st.last.points==100 and st.last.seconds==0 and st.wounds==3)
 elseif mode=="limit" or mode=="mixed" then
     pay();s.remaining=2
     local held=s.serial
@@ -177,7 +236,8 @@ elseif mode:match("^key_") or mode:match("^ctx_") or mode:match("^via_") or mode
     or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
     or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack"
     or mode=="missing_basic" or mode=="missing_holder" or mode=="reflect_error" or mode=="wrong_basic" then
-    local inherited=mode=="key_small" or mode=="key_small_weak"
+    local inherited=mode=="key_small" or mode=="key_small_weak" or mode=="key_small_change"
+        or mode=="key_small_sequence"
     local category=(inherited or mode=="small" or mode=="via_small" or mode=="key_enum" or mode=="key_hit") and 1 or 0
     local attack=object("app.cAttackParamPl",3020,{_Attack=80,_FixAttack=20,_WeaponType=wpType,_IsSensor=mode=="sensor"})
     local damage=object("app.cDamageParamEm",3021,{IsHitWeakPoint_Parts=false,IsHitWeakPoint_Scar=mode=="weak"})
@@ -350,6 +410,48 @@ elseif mode:match("^key_") or mode:match("^ctx_") or mode:match("^via_") or mode
             local f=assert(hooks["app.HunterCharacter::evHit_AttackPostProcess"])
             f.pre({[2]=hunterObj,[3]=hit});f.post(0)
         end
+    end
+    if mode=="key_small_sequence" then
+        -- One continuous ledger, including frame jitter and real countdown
+        -- between four distinct wound events. No timer or stock resets.
+        local function elapse(t)
+            for i=1,60*t do
+                local dt=1/60+(i%2==0 and .002 or -.002)
+                now=now+dt;b.policy.advance(owner,dt)
+            end
+        end
+        combat=false
+        elapse(10)
+        near(s.reserve,2*cost+cost/20)
+        combat=true;strike()
+        local added=.25*cost/200
+        near(s.reserve,2*cost+cost/20+added)
+        pay()
+        local serial=s.serial
+        for i,delay in ipairs({3,7,10,11}) do
+            elapse(delay)
+            if i>1 then grow() end
+            break_wound()
+            assert(s.serial==serial and st.last.kind=="wound" and st.last.seconds==(i<=3 and 10 or 0))
+            near(st.last.points,quarter)
+        end
+        near(s.remaining,seconds+30-31)
+        near(s.reserve,2*cost+cost/20+added)
+        assert(st.contacts==1 and st.wounds==4 and st.extensions==3 and not st.fallbacks)
+        return
+    end
+    if mode=="key_small_change" then
+        -- Same reflection layout, different monster class on the next hit.
+        -- A cached large-target multiplier would give ten times too much.
+        basic.Category=0;strike()
+        local first=assert(st.recent_hits[1])
+        near(first.points,2.5*cost/200);assert(first.category==0)
+        pay();focus(1.25)
+        basic.Category=1;strike()
+        local next_hit=assert(st.recent_hits[2])
+        near(next_hit.requested,first.requested/50);near(next_hit.points,first.points/50*1.25)
+        assert(next_hit.category==1 and not next_hit.weak and next_hit.focus==1.25 and not st.fallbacks)
+        return
     end
     local reward=(mode:match("^key_") and not key_fallback and mode~="key_swapped" or mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid"
         or mode=="ctx_direct" or mode=="ctx_holder" or mode=="ctx_next"

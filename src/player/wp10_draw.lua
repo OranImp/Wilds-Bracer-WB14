@@ -2,7 +2,7 @@
 -- Store a generation number, never a hunter, layer or action pointer.
 do
     local neutral={cIdle=true,cMove=true,cRun=true,cRunStop=true}
-    function mod.bind_draw_driver(p,request_carrier)
+    function mod.bind_draw_driver(p,request_carrier,combo)
         local st={requests=0,submitted=0,cancelled=0}
         mod.stats.wp10_driver=st
         local pending
@@ -16,6 +16,27 @@ do
         function p.cancel_draw(reason)
             if not pending then return end
             pending=nil;st.cancelled=st.cancelled+1;state(reason)
+        end
+        local function opening(cat,idx,short)
+            local pose=mod.glaive_driver_pose and mod.glaive_driver_pose(cat,idx,short) or short
+            return neutral[pose] or pose=="cWpOn" or combo(short)
+        end
+        function p.interrupt_buffer(cat,idx,short)
+            if opening(cat,idx,short) then return false end
+            st.buffer_exit=short
+            st.buffer_exit_generation=mod.stats.player.generation
+            st.buffer_exit_serial=mod.boost.state.serial
+            mod.status_dirty=true
+            return true
+        end
+        function p.wait_for_spiral(cat,idx,short)
+            if opening(cat,idx,short) then return true end
+            st.entry_cancelled=(st.entry_cancelled or 0)+1
+            st.interrupt_action=short
+            st.interrupt_generation=mod.stats.player.generation
+            st.interrupt_serial=mod.boost.state.serial
+            state("entry_interrupted")
+            return false
         end
         local function submit(manual)
             if p.trigger_spiral(manual) then
@@ -41,7 +62,10 @@ do
             end
             input.consume("driver")
             if short=="cWpOn" then r.entered=true
-            elseif not neutral[short] then p.cancel_draw("action_changed");return true end
+            elseif not neutral[short] then
+                st.draw_exit=short;st.draw_exit_generation=r.generation;st.draw_exit_serial=r.serial
+                p.cancel_draw("action_changed");return true
+            end
             if not r.entered and now-r.start>.35 then p.cancel_draw("draw_timeout");return true end
             if mod.is_weapon_drawn() and (short=="cWpOn" or short=="cMove" or short=="cIdle") then
                 pending=nil;submit(r.manual)

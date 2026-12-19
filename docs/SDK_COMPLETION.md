@@ -1,16 +1,16 @@
-# L0 SDK 2.0.0-rc.5 开发验收
+# L0 SDK 2.0.0 开发验收
 
-rc.5 新增[通用武器接入、音画归属、资源回收与采样统计](L0_FOUNDATION.md)。继续执行 rc.4 的[兼容约定](../bench/CONTRACT.md#2x-兼容承诺)、[迁移演练](../tests/check_sdk_migration.py)和[接口检查](../tests/check_sdk_contract.py)。下文保留 rc.3 历史记录。rc.5 尚未单人实测。
+2.0.0 统一了观察清单、玩家登记表、生成器与状态读取格式。保留[武器接入、音画归属、资源回收与采样统计](L0_FOUNDATION.md)，继续执行 [2.x 兼容约定](../bench/CONTRACT.md#2x-兼容承诺)。既有观察器需要[显式迁移](../bench/GUIDE.md#迁移已有观察器)。
 
-## rc.5 离线验收
+## 2.0.0 离线验收
 
 - `python -B tests/check_sdk_migration.py` 在临时副本验证直升、逐级升级、诊断模块、保留格式、写入冲突和正式版观察包构建。
 - `python -B tests/check_sdk_contract.py` 对照接口基准，检查真实回调样本与受信状态字段，并故意注入不兼容修改。
 - `python -B tests/check_weapon_sdk.py --example-only` 单独运行隔离样例。移除该参数执行玩家接口与异常恢复用例。附加 `--release <固定公开包>` 检查打包后盾斧的三条付费路线。
 - [玩家测试](../tests/check_player.py)验证虫棍的两条付费路线、音画异常、切换及双脚本配对。参照[恢复说明](PLAYER_SDK.md#异常与恢复)区分可以松键重试和必须停测的错误。
-- [底座测试](../tests/check_foundation.py)验证新武器的临时注册和资源冲突、显示折算、异常释放、反复切换与重载。有固定输入时追加 `--hud02 <zip> --ascendance <1.15 FMM>` 验证包含额外素材的临时包。
+- [底座测试](../tests/check_foundation.py)验证新武器的临时注册和资源冲突、显示折算、异常释放、反复切换与重载。有固定输入时追加 `--hud02 <zip> --ascendance <1.20 FMM>` 验证包含额外素材的临时包。
 - `python -B tests/check_sdk_diagnostics.py --benchmark` 对照两种模拟采样路径。实机复核要求见[单人验收清单](L0_FOUNDATION.md#单人验收清单)。
-- rc.5 独立构建，不能将 rc.3 的 P0 实机结果直接写成 rc.5 通过。恢复使用每轮自己的清单和备份。助手 1.0.1 只对应已发布的热修复版。
+- [独立玩家包](L0_STANDALONE.md)和[助手 1.2.0](INSTALLER.md)另做成品校验与恢复测试。记录各自的输入、包摘要和实测版本。rc.3-hotfix.1 的 P0 记录与助手 1.0.1 单独保留。
 
 ## rc.3 交付记录
 

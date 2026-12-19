@@ -435,7 +435,11 @@ return function(mod)
         return nil
     end
 
-    if mod.bind_draw_driver then mod.bind_draw_driver(p,request_carrier) end
+    if mod.bind_draw_driver then
+        mod.bind_draw_driver(p,request_carrier,function(short)
+            return TORNADO_CLASSES[short] or DESC_SLASH_CLASSES[short]
+        end)
+    end
     function p.on_tick(m,now)
         if mod.boost.paused or mod.boost.in_tent then return end
         sync_handling()

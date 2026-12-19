@@ -89,7 +89,7 @@ namespace WB14.Setup
             log = logger;
             payload = pack;
             SuspendLayout();
-            Text = "WB14  ·  安装与卸载助手 1.1.0";
+            Text = "WB14  ·  安装与卸载助手 " + Payload.SetupVersion;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Microsoft YaHei UI", 9.5f);
             small = new Font("Microsoft YaHei UI", 9f);
