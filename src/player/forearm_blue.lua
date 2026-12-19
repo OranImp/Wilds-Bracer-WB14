@@ -1,6 +1,12 @@
         -- Only the particle-only WB14 resources reach this path. The
         -- original mixed effects contain camera filters and smoke.
         st.preset="sparks"
+        if asset~="000" then
+            -- A bare forearm joint is inside the skin. Move the origin
+            -- slightly outside the sleeve. Never scale the whole provider.
+            el:set_field("Offset",vector(0.08,0,0))
+            el:set_field("Scale",vector(1.35,1.35,1.35))
+        end
         local colorType=assert(sdk.find_type_definition("via.Color"))
         local blue=ValueType.new(colorType)
         blue:set_field("rgba",0xFFFF0000)

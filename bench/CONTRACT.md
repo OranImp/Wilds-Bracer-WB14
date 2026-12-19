@@ -65,7 +65,7 @@ end
 | `gauge`、`condition`、`active` | 每次更新重新读取储备与状态，状态值 0 为空闲，1 为激活。其他值停止回调。 |
 | `transition` | `idle` 空闲、`activated` 观察到开启、`active` 持续激活、`ended` 结束、`attached` 接入时已激活、`uncertain` 证据中断、`restarted` 原生回执确认重开。 |
 | `serial` | 本次运行中确认的激活序号。连续观察到 0 → 1，或持续激活且收到连续递增一次的可信回执时分配。空闲、半途接入或证据不足时为空。 |
-| `request` | 仅本次更新的请求结果。当前包在有效非太刀输入沿返回 `unavailable`，无请求时为空。太刀始终由 1.15 处理。 |
+| `request` | 仅本次更新的请求结果。当前包在有效非太刀输入沿返回 `unavailable`，无请求时为空。太刀始终由 1.20 处理。 |
 | `hud_mode` | 最近可读取的 GUI025000 模式，可能为空。 |
 | `boost_pressed`、`driver_pressed`、`dodge_pressed` | 本次输入更新的按下沿，包含对应键鼠和手柄配置。只证明观察到了输入。 |
 | `action_seq` | 观察模式按动作对象或名称变化更新。同名同对象重入可能无法识别。不能替代连续帧编号或增幅重开序号。 |

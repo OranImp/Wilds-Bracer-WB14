@@ -16,7 +16,7 @@ do
     end
     local function draw()
         local zh=mod.cfg.language=="zh"
-        imgui.text(zh and "原生增幅只读，太刀保持 1.15 原生输入" or "Read only. Long Sword retains native 1.15 controls.")
+        imgui.text(zh and "原生增幅只读，太刀保持 1.20 原生输入" or "Read only. Long Sword retains native 1.20 controls.")
         if imgui.button(zh and "English" or "中文") then
             mod.cfg.language=zh and "en" or "zh"
             mod.save_config()

@@ -1,4 +1,4 @@
--- Optional 1.15 integration. A missing hunter instance is never proof that
+-- Optional 1.20 integration. A missing hunter instance is never proof that
 -- the provider is absent. Probe definitions before registering its adapter.
 do
     local function detect()

@@ -26,7 +26,7 @@ def checkout(root, target):
                                                 f'L0_VERSION = "{target}"'), encoding="utf8")
     shutil.copytree(ROOT/"src", root/"src", ignore=shutil.ignore_patterns("engines"))
     (root/"tools").mkdir()
-    shutil.copyfile(ROOT/"tools/wp03_ascendance_115.lua", root/"tools/wp03_ascendance_115.lua")
+    shutil.copyfile(ROOT/"tools/wp03_ascendance_120.lua", root/"tools/wp03_ascendance_120.lua")
     return wb.load_build(root)
 
 

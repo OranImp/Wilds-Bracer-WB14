@@ -8,7 +8,7 @@ local function channel(plugin,profile)
     local api={}
     local id,wp=plugin.id,plugin.wp_type
     local st={starts=0,opens=0,closes=0,skips=0}
-    local fx,visual=mod.new_forearm(wp)
+    local fx,visual=mod.arm_channel(plugin,profile)
     local ba=mod.boost_audio
     api.fx=fx
     mod.stats.cues[id]={audio=st,visual=visual}

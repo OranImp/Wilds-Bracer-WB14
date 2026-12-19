@@ -176,7 +176,7 @@ def inspect_slots(build, key=None):
         if key and key != wp:
             continue
         plugin = observers.get(wp,{})
-        role = "external_1.15" if wp=="wp03" else "trusted" if wp in adapters else "none"
+        role = "external_1.20" if wp=="wp03" else "trusted" if wp in adapters else "none"
         inventory[wp] = {
             "name": row["name"], "status": row["status"], "owner": row["owner"] or None,
             "observer": plugin.get("module","builtin" if wp in build.LEGACY_KEYS else None),
@@ -196,7 +196,7 @@ def demo(build):
     require(key, "No free observer slots")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for name in ("build.py","test_wb14.py","tools/wp03_ascendance_115.lua"):
+        for name in ("build.py","test_wb14.py","tools/wp03_ascendance_120.lua"):
             (work/name).parent.mkdir(exist_ok=True)
             shutil.copyfile(root/name,work/name)
         shutil.copytree(root/"src",work/"src",ignore=shutil.ignore_patterns("engines"))
@@ -213,7 +213,7 @@ def main():
     subs.add_parser("demo")
     subs.add_parser("inspect", help="List compile-time SDK capabilities by weapon").add_argument("key",nargs="?")
     subs.add_parser("adapt").add_argument("key",choices=["wp09"])
-    existing = subs.add_parser("existing",help="Regression for wp09/wp10. Use tests/check_l0_sdk.py for 1.15.")
+    existing = subs.add_parser("existing",help="Regression for wp09/wp10. Use tests/check_l0_sdk.py for 1.20.")
     existing.add_argument("key",choices=["l0","wp09","wp10"],nargs="?",default="l0")
     engines = existing.add_mutually_exclusive_group()
     engines.add_argument("--release",type=Path,help="Use verified v1.2.2-test Charge Blade script")

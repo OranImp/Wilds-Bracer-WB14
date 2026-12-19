@@ -14,7 +14,7 @@
 | 旧兼容回归 | `bench/wb.py existing l0` 仅覆盖 wp09、wp10 的 1.x 路径，原 `SDK_VERSION = "1.0.0"`。 |
 | 盾斧 CB07 | `tests/check_cb07.py` 可离线模拟。持有指定 HUD02 输入包时可运行[脚本集成回归](../docs/CB07.md)。 |
 | [L0 玩家版](../docs/L0_PLAYER.md) | `tests/check_player.py --release <zip>` 检查实际盾斧脚本和宿主。`build.py --l0-player <zip>` 生成独立玩家包，公开资源路线还需要 `--hud-template`。 |
-| 太刀 | `tests/check_l0_sdk.py` 验证 1.15 观察接口。旧太刀不作为回归替代。 |
+| 太刀 | `tests/check_l0_sdk.py` 验证 1.20 观察接口。旧太刀不作为回归替代。 |
 
 ```powershell
 python -B bench/kit.py claims
@@ -59,6 +59,6 @@ python -B bench/kit.py moves 逆袈裟 --local
 
 [CB07](../docs/CB07.md) 兼容候选的统一入口输出 `wb14_all_status.json`，通过 `bracer`、`native_hud`、`bracer_model` 和 `bracer_fx` 分别检查结算、界面、模型与特效。
 
-L0 观察包默认按 F9 打开设置。观察包读取配置后的键鼠与手柄输入，未改写 1.15 的输入。读取 `wb14_l0_native2_status.json` 中的 `native2.latest`、最近 48 个事件和 `observers.wpNN`。状态无效时停止判定。不要把上一条历史记录当作当前状态。HUD 模式、模型标识和按键均需要画面或原生回读交叉验证。
+L0 观察包默认按 F9 打开设置。观察包读取配置后的键鼠与手柄输入，未改写 1.20 的输入。读取 `wb14_l0_native2_status.json` 中的 `native2.latest`、最近 48 个事件和 `observers.wpNN`。状态无效时停止判定。不要把上一条历史记录当作当前状态。HUD 模式、模型标识和按键均需要画面或原生回读交叉验证。
 
 旧开发者实时面板、D2D 贴图和独立 Fluffy 资源打包属于 1.x 流程。维护指定旧武器请看 [已有武器兼容检查](EXISTING.md)。

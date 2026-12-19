@@ -14,21 +14,21 @@ if not __debug__:
 
 from build import L0_VERSION as VERSION
 from tools import build_cb07 as cb
-from tools import player_font, player_registry, player_shared
+from tools import player_font, player_registry, player_shared, player_arm, player_media
 
-PLAYER_BUILD = VERSION + "-hotfix.2" if VERSION == "2.0.0-rc.5" else VERSION
-STANDALONE_BUILD = "2.0.0-rc.6-hotfix.3" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
+PLAYER_BUILD = VERSION + "-hotfix.3" if VERSION == "2.0.0-rc.5" else VERSION
+STANDALONE_BUILD = "2.0.0-rc.6-hotfix.9" if VERSION == "2.0.0-rc.5" else VERSION + "-standalone"
 MANIFEST = "manifest.json"
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist" / "l0-player"
 MAIN, ENGINE = cb.MAIN, cb.CB
-ORIGINAL = "1a7d27e2297ce00ce586fe4876a4e16b23a692e5fdad096fe12465416c47965b"
+ORIGINAL = player_arm.ORIGINAL
 PUBLIC = "39ae5c6499bdfbb690587a033cc3b86633c7cd614bf1b28e94a6c77e873ee806"
 TEMPLATE = "44022e1a0596ecafa4c260e2d2d70cf729f92c7a97fb47d3f66733cf80f594a9"
 CATALOG = "d32c4c19e8fa09136019ea7a59bf7bfff1ccf28bc0cb50e92fed791c831391f3"
-NATIVE = "tools/wp03_ascendance_115.lua"
-NATIVE_SHA = "c87d311f7dcfcfa4d70410966e438c1ee197522036eb904d245d6785297079be"
+NATIVE = "tools/wp03_ascendance_120.lua"
+NATIVE_SHA = "339fd5f7a07595b6b31ebebb03e064f866ca24a2673048eead4bf6fcf69e3a6b"
 MODULES = (
     "core/native", "core/d2d_guard", "core/hotkey", "core/config",
     "player/profiles", "player/session", "core/motion_banks", "core/vfx_sfx",
@@ -142,7 +142,7 @@ def player_effects(body):
     allowed = "    local function allowed(cb)\n"
     mount = body[body.index("        -- Existing or ambiguous model"):body.index("        local tr=checked_object(body)")]
     body = cb.edit(body, [
-        ("    mod.bracer_fx=fx\n", "    local shared=weapon~=9\n"),
+        ("    mod.bracer_fx=fx\n", "    -- Local session, registered by the L0 channel owner.\n"),
         ("    mod.stats.bracer_fx=st\n", "    st.weapon=weapon\n"),
         ("    function fx.stop()", "    function fx.release()\n"
          "        fx.stop();resources={};last=nil\n    end\n    function fx.stop()"),
@@ -171,10 +171,7 @@ def player_effects(body):
     ])
     assert body.startswith("-- Shield-only") and body.rstrip().endswith("\nend")
     inner = body[body.index("\ndo\n")+4:].rstrip()[:-4]
-    return ("-- Checked forearm effects, with independent ownership per weapon.\n"
-            "do\nlocal function forearm(weapon)\n" + inner + "\n    return fx,st\nend\n"
-            "mod.bracer_fx,mod.stats.bracer_fx=forearm(9)\n"
-            "mod.new_forearm=forearm\nend\n")
+    return cb.edit(source("player/arm_effects"), [("        -- CHECKED_EFFECT", inner)])
 
 
 def player_audio(body):
@@ -226,10 +223,78 @@ def player_input(body):
     ])
 
 
+def standalone_audio(body):
+    route = source("player/standalone_audio")
+    # Check Lua against exactly the stems and pinned trigger pairs in the
+    # media builder. An old list or mixed event pair is not usable.
+    for key, stem in player_shared.BANKS.items():
+        user = player_shared.BANK_LISTS[key].removeprefix(player_shared.STM).removesuffix(".3")
+        bank = player_shared.BANK_FILES[key].removeprefix(player_shared.STM).removesuffix(".1.x64")
+        assert f'BANKS.{key}={{user="{user}",bank="{bank}",id=0x{player_media.bank_id(stem):08x}}}' in route
+        for name, (trigger, event) in player_media.CUES[key].items():
+            if key == "hud":
+                assert f'CUES.{name}.trigger,CUES.{name}.event=0x{trigger:08x},0x{event:08x}' in route
+            else:
+                assert f'{name}={{bank="gauntlet",trigger=0x{trigger:08x},event=0x{event:08x},' in body
+    return cb.edit(body, [
+        ('    local ba={', route + '\n    local ba={'),
+        ('    mod.boost_audio=ba', '''    ba.stats.source=audio_source
+    ba.stats.arm_bank=BANKS.gauntlet.id
+    ba.stats.hud_bank=BANKS.hud.id
+    ba.stats.requests={gauntlet=0,hud=0}
+    ba.stats.playing_ids={gauntlet=0,hud=0}
+    ba.stats.closed_without_id={gauntlet=0,hud=0}
+    mod.boost_audio=ba'''),
+        ('and (ba.request.gauntlet or ba.request.hud)', 'and (ba.request.gauntlet or ba.request.hud) and audio_current()'),
+        ('        if is_bank_registered(container,spec.bank) then',
+         '        if not audio_current() then return false end\n        if is_bank_registered(container,spec.bank) then'),
+        ('        if not entry.requested then', '        if not entry.requested and audio_current() then'),
+        ('            if s.paused then', '''            -- Muting one channel must take effect even during the post-pause
+            -- stabilization window. New loads still wait for a stable owner.
+            if audio_source=="standalone" and ba.container then
+                if not ba.request.gauntlet then drop_bank("gauntlet") end
+                if not ba.request.hud then drop_bank("hud") end
+                ba.stats.banks=(ba.stats.gauntlet and 1 or 0)+(ba.stats.hud and 1 or 0)
+                ba.ready=ba.stats.banks>0;ba.stats.ready=ba.ready
+            end
+            if s.paused then'''),
+        ('        e.stopped=true', '        e.stopped=true\n        if not e.playing then count(ba.stats.closed_without_id,e.bank) end'),
+        ('        ba.stats.plays=ba.stats.plays+1',
+         '        count(ba.stats.requests,cue.bank)\n        ba.stats.plays=ba.stats.plays+1'),
+        ('                            e.playing=pid',
+         '                            e.playing=pid\n                            count(ba.stats.playing_ids,e.bank)'),
+    ])
+
+
 def standalone_module(name, body):
     """Keep the companion, CB07 and the pinned read-only adapter unchanged."""
+    if name == "core/config":
+        return source("player/standalone_json") + "\n" + cb.edit(body, [
+            ("pcall(json.load_file,mod.CONFIG_FILE)", "pcall(mod.read_optional_json,mod.CONFIG_FILE)"),
+        ])
+    if name == "native2/gauntlet_animation":
+        return cb.edit(body, [
+            ("pcall(json and json.load_file,file)", "pcall(mod.read_optional_json,file)"),
+        ])
     if name == "player/profiles":
         return body + "\n" + source("player/standalone") + "\n" + source("player/standalone_draw")
+    if name == "core/boost_audio":
+        return standalone_audio(body)
+    if name == "ui/catalog115":
+        return cb.edit(body, [
+            ('        if not (p and p.bracer and p.bracer.hud=="catalog" and nh and nh.drawing\n'
+             '            and nh.parameters and nh.parameters.weapon==p.id and mod.cfg.boost_hud and mod.cfg.native_hud',
+             '''        local backup=nh and not nh.drawing and nh.number_fallback
+        local native=nh and nh.drawing and nh.parameters and p and nh.parameters.weapon==p.id
+        if nh then nh.stats.number_fallback=nil end
+        if not (p and p.bracer and p.bracer.hud=="catalog" and nh and (native or
+                (backup and backup.weapon==p.id and backup.generation==mod.stats.player.generation
+                and mod.stats.l0.mode=="standalone" and not mod.boost.paused and not p.external_hud))
+            and mod.cfg.boost_hud and mod.cfg.native_hud'''),
+            ('        local a=nh.stats.parameters\n        if not a or not a.mode then return end',
+             '        local a=backup or nh.stats.parameters\n        if not a or (not backup and not a.mode) then return end'),
+            ('        nh.stats.numbers=value', '        nh.stats.numbers=value\n        if backup then nh.stats.number_fallback=true end'),
+        ])
     if name == "player/driver_input":
         return cb.edit(body, [
             ("local function independent()", "local function independent(sprinting)"),
@@ -265,6 +330,21 @@ def standalone_module(name, body):
             ('    local uri="' + player_shared.PROVIDER_URI + '"', '    local uri'),
             ('"wb_boost/catalog/hud.user"', 'catalog_path'),
             ('    local function prepare(now)', route + '\n    local function prepare(now)'),
+            ('        if not v then st.numbers=nil end',
+             '        if not v then st.numbers=nil;st.number_fallback=nil;nh.number_fallback=nil;nh.last_hud=nil;nh.ready_since=nil end'),
+            ('            if obj:call("get_Ready")~=true then st.state="waiting_resource";return false end',
+             '            if not prefab_ready(obj,now) then return false end'),
+            ('    local function update(now,s)', source("player/standalone_feedback") + '\n    local function update(now,s)'),
+            ('        local ok,err=pcall(update,now,s or mod.presentation.active_state())',
+             '        s=s or mod.presentation.active_state()\n        local ok,err=pcall(update,now,s)'),
+            ('            mod.fail("native_hud",err)\n        end',
+             '''            mod.fail("native_hud",err)
+        end
+        local feedback_ok,why=pcall(feedback,s)
+        if not feedback_ok then
+            nh.last_hud=nil;nh.number_fallback=nil
+            st.feedback_error=tostring(why)
+        end'''),
             ('        if not prepare(now) then',
              '        if not select_catalog() then return end\n        if not prepare(now) then'),
             ('local inst=obj:call("instantiate(via.vec3)",pos)', 'local inst=instantiate_hud(obj,pos)'),
@@ -276,8 +356,9 @@ def standalone_module(name, body):
             (old_wound, '    function b.record_wound_break() return mod.recovery.wound(b) end\n\n'),
             ('s.serial=(s.serial or 0)+1;s.reason=reason',
              's.serial=(s.serial or 0)+1;s.reason=reason\n        mod.recovery.reset(s)'),
-            ('local rate=mod.bracer_rate and units(s)==native and mod.bracer_rate() or mod.DEV.boost_natural_per_second or 1',
-             'local rate=mod.recovery.rate(s)'),
+            ('s.reserve=s.reserve+n', 's.reserve=s.reserve+n\n        s.last_credit_rate=rate or 1'),
+            ('local rate=mod.bracer_rate and units(s)==native and mod.bracer_rate() or mod.DEV.boost_natural_per_second or 1\n'
+             '            owner.add(rate*dt,"natural")', 'mod.recovery.passive(owner,dt)'),
             ('function b.record_hit(actionObj)', 'function b.record_hit(actionObj,hit)'),
             ('            b.state.action_hits=b.state.action_hits+1\n'
              '            mod.rules.reward(b.add_reserve,mod.DEV.boost_hit_points or 1)',
@@ -286,7 +367,7 @@ def standalone_module(name, body):
              '            else mod.rules.reward(b.add_reserve,mod.DEV.boost_hit_points or 1) end\n'
              '            b.state.action_hits=b.state.action_hits+1'),
         ])
-        return body + "\n" + source("player/recovery")
+        return body + "\n" + cb.edit(source("player/recovery"), [("    -- ENEMY_CATEGORY", source("player/enemy_category"))])
     if name == "combat/damage":
         return cb.edit(body, [
             ('                if not (current(h) and live(hit)) then return end\n                local plugin=mod.active_plugin',
@@ -299,36 +380,100 @@ def standalone_module(name, body):
         ])
     if name == "ui/menu":
         anchor = "            if mod.bracer_profiles then mod.diag.draw_controls() end"
-        return cb.edit(body, [(anchor, anchor + '\n            mod.recovery.draw(cfg.language=="zh")')])
+        current = "        local external=p and p.external_hud"
+        label = '(t.gauntlet_model_opt or "Physical Gauntlet Model")'
+        return cb.edit(body, [
+            (anchor, anchor + '\n            mod.recovery.draw(cfg.language=="zh")'),
+            (current, current + '\n        if ui.tab~=4 and mod.arm_notice then mod.arm_notice(p) end'),
+            (label, '(cfg.language=="zh" and "护腕模型与特效总开关" or "Enable bracer models and effects globally")'),
+        ])
     if name == "lifecycle":
         return cb.edit(body, [('        and run("boost",mod.boost.install)',
                                '        and run("boost",mod.boost.install)\n'
                                '        and run("recovery",mod.recovery.install)')])
     if name == NATIVE:
         return 'if mod.stats.l0.adapter then\n' + body + '\nend'
+    if name == "player/animation":
+        menu = body[body.index('    function mod.player_menu(p)'):body.rindex('\nend')]
+        return cb.edit(body, [
+            (menu, source("player/arm_menu").rstrip()),
+        ])
     if name == "native2/bracer_model":
         anchor = "    local function resolve(releasing,wp)\n"
-        return cb.edit(body, [(anchor, anchor +
-            '        if mod.bracer_source()~="provider" then return nil,"no_provider" end\n')])
+        start = body.index('        local a=live(status) and checked_object(status):get_field("_AscendanceBoostAbility")')
+        end = body.index('        if not go(mount) then return nil,"no_slinger" end', start)
+        arm = source("player/arm120")
+        assert arm.count('"' + player_arm.URI + '"') == 1
+        assert arm.count('"' + player_shared.ARM_CATALOG_FILE.removeprefix(player_shared.STM).removesuffix(".3") + '"') == 1
+        return cb.edit(body, [
+            (anchor, arm + anchor),
+            (body[start:end], """        local a,mount,arm,reason=ownership(status)
+        if not a then return nil,reason end
+        local idle=not releasing and mount and arm and idle_pair(h,body,a,mount,arm)
+        if not releasing and (not mount and not arm or idle) then
+            mount,arm,reason=private_pair(h,body,a,wp,idle)
+            if not mount then return nil,reason end
+        elseif private or loading then
+            return nil,"native_handoff"
+        end
+"""),
+            ("        local old=lease\n        lease=nil", """        local old=lease
+        lease=nil
+        if private or loading then
+            drop_private()
+            return
+        end"""),
+            ("            stop(reason);nextSample=now+.25;return", """            if reason=="arm_pending" then report(reason);nextSample=now+.025;return end
+            if private and reason~="native_handoff" and reason~="mount_changed" then failed=true end
+            stop(reason);nextSample=now+.25;return"""),
+            ("        if not (auth.Enabled or", "        if not (private or auth.Enabled or"),
+            ("    function api.motion_target(id,switched)",
+             cb.edit(source("player/arm_joints"), [('PRIVATE_ARM_BANK', json.dumps(player_arm.private(player_arm.BANK).lower()))]) +
+             "    function api.motion_target(id,switched)"),
+        ])
     if name == "boost/wp09_fx115":
+        cleanup = body[body.index("    local function sole("):body.index("    local function stop(reason)")]
         start = body.index('        local a=valid(status) and checked_object(status):get_field("_AscendanceBoostAbility")')
         native = body[start:body.index('        st.mount="forearm"', start)]
-        checks = native.replace('        local attachment="forearm"\n', '')
+        checks = cb.edit(native.replace('        local attachment="forearm"\n', ''), [
+            ("""            if not shared then st.mount="model";return nil,"existing_model" end
+            -- Only the model adapter can authenticate an existing mount.
+            attachment=mod.bracer_model.forearm_key(model,weapon)""",
+             """            local api=mod.bracer_model
+            attachment=api.idle_key and api.idle_key(weapon,a,checked_object(a):get_field("_GauntletSlinger"),model)
+            if not attachment and shared then attachment=api.forearm_key(model,weapon) end
+            if not attachment then st.mount="model" end"""),
+        ])
         checks = "\n".join("    " + line for line in checks.splitlines())
         selection = cb.edit(source("player/standalone_forearm"), [('            -- NATIVE_OWNER_CHECKS', checks)])
         tint = ("        -- The two color defaults in the original EFX match the authored EPV.\n"
                 "        -- Do not tint the whole container or edit a shared element.")
         return cb.edit(body, [(native, selection),
+                              (cleanup, source("player/spark_cleanup")),
+                              ("        st.serial=r.serial;st.gesture=",
+                               "        st.cleanup_flash=nil;st.cleanup_loop=nil\n        st.serial=r.serial;st.gesture="),
                               (tint, source("player/forearm_blue").rstrip()),
                               ('{id(a),id(tr),id(provider),attachment}', '{owner,id(tr),id(provider),attachment}'),
-                              (player_shared.FX, player_shared.SPARK_URI)])
+                              (player_shared.FX, player_shared.SPARK_URI),
+                              ('        local tr=checked_object(body):call("get_Transform")',
+                               source("player/spark_source") + '        local tr=checked_object(body):call("get_Transform")'),
+                              ('return {provider=provider,body=body,key=',
+                               'return {provider=provider,body=target,joint=joint,key='),
+                              ('assert(asset=="001" or asset=="020")',
+                               'assert(asset=="000" or asset=="001" or asset=="020")'),
+                              ('unit.element:set_field("JointName",arm)', 'unit.element:set_field("JointName",live.joint)'),
+                              ('rotation,live.body,arm,nil)', 'rotation,live.body,live.joint,nil)'),
+                              ('s.loop=prepare(cb,"001")',
+                               'local loop=s.arm_mode=="gauntlet" and "000" or "001"\n            s.loop=prepare(cb,loop)'),
+                              ('st.loop_asset="001"', 'st.loop_asset=loop'),
+                              ('then report("playing")','then st.visibility="unverified";report("playing")')])
     return body
 
 
 def host(standalone=False):
     adapters = player_registry.load(VERSION,ROOT)
     if cb.sha(source(NATIVE).encode("utf8")) != NATIVE_SHA:
-        raise ValueError("The read-only Ascendance 1.15 adapter has changed")
+        raise ValueError("The read-only Ascendance 1.20 adapter has changed")
     chunks = ["local PLAYER_VERSION=" + json.dumps(VERSION),
               "local PLAYER_BUILD=" + json.dumps(STANDALONE_BUILD if standalone else PLAYER_BUILD), source("player/header"),
               source("player/engine_loader"),
@@ -341,7 +486,7 @@ def host(standalone=False):
         if name == "core/input":
             body = player_input(body)
         if name == "core/command_result":
-            # Retain the cold path for the default 1.15 profile. Any future
+            # Retain the cold path for the default 1.20 profile. Any future
             # third handler automatically falls back to the generic router.
             body = cb.edit(body, [
                 ('#cr.handlers==1 and cr.handlers[1].label=="dodge_delay"',
@@ -580,6 +725,8 @@ def standalone_charge_blade(text):
     assert text.count(limit) == 2
     text = single_press_draw(text.replace(limit, limit + "+30"))
     return cb.edit(text, [
+        ("pcall(json.load_file,mod.CONFIG_FILE)", "pcall(mod.wb14.read_optional_json,mod.CONFIG_FILE)"),
+        ("pcall(json.load_file,boost.state_file)", "pcall(mod.wb14.read_optional_json,boost.state_file)"),
         (old_wound, source("player/wp09_recovery")),
         ("    function boost.hit(h,hit)\n",
          "    function boost.hit(h,hit)\n"
@@ -698,21 +845,21 @@ def charge_blade(data, standalone=False):
 
 
 def original_files(path):
-    if path.stat().st_size != 43368907:
-        raise ValueError("Expected the original Ascendance Long Sword 1.15 FMM archive")
+    if path.stat().st_size != 43403111:
+        raise ValueError("Expected the original Ascendance Long Sword 1.20 FMM archive")
     data = path.read_bytes()
     if cb.sha(data) != ORIGINAL:
-        raise ValueError("Ascendance 1.15 SHA-256 mismatch")
+        raise ValueError("Ascendance 1.20 SHA-256 mismatch")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         locked = {p.removeprefix("Ascendance Long Sword/"): cb.sha(z.read(p))
                   for p in z.namelist() if not p.endswith("/")}
-    assert len(locked) == 32 and sum(p.endswith(".json") for p in locked) == 24
+    assert len(locked) == 36 and sum(p.endswith(".json") for p in locked) == 28
     return locked
 
 
 def catalog(template, standalone=False):
     if template.stat().st_size != 6208:
-        raise ValueError("Expected the original 1.15-compatible wp00_eua.user.3 template")
+        raise ValueError("Expected the original 1.20-compatible wp00_eua.user.3 template")
     blob = template.read_bytes()
     if standalone and cb.sha(blob) == CATALOG:
         return blob
@@ -754,8 +901,15 @@ def inputs(donor, original=None, standalone=False):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = z.namelist()
         assert len(names) == len(set(p.casefold() for p in names))
+        # HUD02 is a pinned WB14 resource donor, never a source of provider files.
         if expected == cb.HUD_SHA and locked:
-            assert all(cb.sha(z.read(p)) == digest for p, digest in locked.items())
+            frozen = Path(__file__).resolve().parent / "installer/ascendance-1.15.sha256"
+            pins = frozen.read_text("utf8")
+            assert cb.sha(pins.encode()) == "7aedef6ff397ffdce44e18f7a013b44192c8474b2f3b12ce9454be7ac84c86cf"
+            for line in pins.splitlines():
+                digest, name = line.split("  ", 1)
+                assert cb.sha(z.read(name)) == digest
+            assert len(locked) == 36
         selected = sorted(p for p in names if p in RESOURCES or p.startswith(FOLDERS))
         assert all(p.startswith(("natives/stm/", "reframework/")) and ".." not in p for p in selected)
         files = {p: z.read(p) for p in selected}
@@ -766,10 +920,15 @@ def inputs(donor, original=None, standalone=False):
             assert len(files) == 242 and RESOURCES[1] not in files
             if standalone:
                 assert cb.sha(files[RESOURCES[0]]) == player_shared.PROVIDER_SHA
-                additions = player_shared.collect(z, files[RESOURCES[0]], source("player/hud"))
+                media = player_media.from_fmm(original) if original else player_media.cached(player_media.CACHE)
+                additions = player_shared.collect(z, files[RESOURCES[0]], source("player/hud"), media)
                 assert not files.keys() & additions.keys()
                 files.update(additions)
     assert not locked or not (set(files) | {MAIN, ENGINE, RESOURCES[1]}).intersection(locked)
+    return files, player_scripts(baseline_engine, standalone), expected
+
+
+def player_scripts(baseline_engine, standalone):
     # Reproduce the complete CB07 engine chain without consulting the old host.
     assert cb.sha(baseline_engine) == cb.ENGINE_SHA
     driver = cb.add_driver(baseline_engine)
@@ -777,8 +936,7 @@ def inputs(donor, original=None, standalone=False):
     ref = cb.remove_duplicate_fx(driver)
     assert cb.sha(ref) == cb.CB06[ENGINE]
     engine = cb.wire_effects(cb.add_gesture(ref))
-    scripts = {MAIN: host(standalone), ENGINE: charge_blade(engine, standalone)}
-    return files, scripts, expected
+    return {MAIN: host(standalone), ENGINE: charge_blade(engine, standalone)}
 
 
 def assemble(donor, original=None, template=None, standalone=False):
@@ -789,8 +947,13 @@ def assemble(donor, original=None, template=None, standalone=False):
         files[RESOURCES[1]] = catalog(template, standalone)
     assert set(RESOURCES).issubset(files) and cb.sha(files[RESOURCES[1]]) == CATALOG
     if standalone:
+        gear = player_arm.from_fmm(original) if original else player_arm.cached(player_arm.CACHE)
+        assert not gear.keys() & files.keys()
+        files.update(gear)
         assert player_shared.CATALOG_FILE not in files
         files[player_shared.CATALOG_FILE] = player_shared.private_catalog(files[RESOURCES[1]])
+        assert player_shared.ARM_CATALOG_FILE not in files
+        files[player_shared.ARM_CATALOG_FILE] = player_shared.arm_catalog(files[RESOURCES[1]])
         assert player_shared.resource_names() <= files.keys()
     assert len(files) == 243 + (len(player_shared.resource_names()) if standalone else 0)
     files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
@@ -800,10 +963,10 @@ def assemble(donor, original=None, template=None, standalone=False):
     if standalone:
         files["modinfo.ini"] = (f"name=WB14 L0 Standalone\nversion={STANDALONE_BUILD}\nauthor=WB14 contributors\n"
                                 "description=Charge Blade and Insect Glaive. Requires REFramework and D2D. "
-                                "Optional original Ascendance Long Sword 1.15.\n").encode()
+                                "Optional original Ascendance Long Sword 1.20.\n").encode()
         return files, scripts
     files["modinfo.ini"] = (f"name=WB14 L0 Player\nversion={PLAYER_BUILD}\nauthor=WB14 contributors\n"
-                            "description=Charge Blade and Insect Glaive. Requires the original Ascendance Long Sword 1.15, REFramework and D2D.\n").encode()
+                            "description=Charge Blade and Insect Glaive. Requires the original Ascendance Long Sword 1.20, REFramework and D2D.\n").encode()
     return files, scripts
 
 
@@ -826,11 +989,13 @@ def make(path, original=None, out=OUT, template=None, standalone=False):
         packages = {f"WB14-L0-{STANDALONE_BUILD}.zip": archive(files)}
         manifest = dict(version=VERSION, player_build=STANDALONE_BUILD, standalone=True,
                         compatible_donors=[PUBLIC], optional_ascendance=ORIGINAL,
+                        arm_assets=player_arm.CACHE_SHA,
+                        media_assets=player_media.CACHE_SHA,
                         packages=cb.hashes(packages), files=cb.hashes(files),
                         shared_resources=sorted(player_shared.resource_names()))
         return write_packages(packages, manifest, out)
     packages = {f"WB14-L0-{PLAYER_BUILD}.zip": archive(files)}
-    # The HUD02 patch replaces the pair and its font, never any 1.15 file.
+    # The HUD02 patch replaces the pair and its font, never any 1.20 file.
     patch = {**scripts, player_font.FONT: files[player_font.FONT]}
     before = {**cb.BEFORE, player_font.FONT: player_font.BASE_SHA}
     assert set(before) == set(patch)

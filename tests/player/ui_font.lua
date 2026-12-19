@@ -46,7 +46,12 @@ for _,lang in ipairs({"zh","en"}) do
             assert(mod.stats.weapon_host.errors==0)
         end
         if wp==10 and lang=="zh" and tab==4 then
-            assert(page:find("让出护腕模型、动画和前臂特效",1,true))
+            if mod.arm_notice then
+                assert(page:find("显示当前武器的护腕、动画和火花",1,true))
+                assert(page:find("护腕模型与特效总开关",1,true))
+            else
+                assert(page:find("让出护腕模型、动画和前臂特效",1,true))
+            end
             assert(page:find("当前护腕动画  未接入",1,true))
             assert(page:find("尚无可验证的切换接口，保持当前动画。",1,true))
         end

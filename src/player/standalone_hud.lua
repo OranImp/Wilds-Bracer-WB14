@@ -17,10 +17,31 @@ local function select_catalog()
         catalog_path="wb_boost/catalog/hud.user"
         uri="l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb"
     elseif source=="standalone" then
-        catalog_path="w14/catalog/hud.user"
-        uri="w14/hud_only/wb_boost/hud/wb14_hud_gui025000.pfb"
+        catalog_path="w14/catalog/hud120.user"
+        uri="w14/hud_v120/wb_boost/hud/wb14_hud_gui025000.pfb"
     else
         return false
+    end
+    st.catalog=catalog_path
+    return true
+end
+local function prefab_ready(obj,now)
+    if obj:call("get_Ready")~=true then
+        nh.ready_since=nil
+        st.state="waiting_resource"
+        return false
+    end
+    if st.source=="standalone" then
+        -- On cold entry, allow at least one separate update for dependencies
+        -- after the catalog first reports Ready. Never reuse a stale lease.
+        if not nh.ready_since then nh.ready_since=now end
+        if now<=nh.ready_since then st.state="waiting_dependencies";return false end
+        if not live(obj) or obj~=nh.pfb_obj or obj:call("get_Path")~=uri
+            or mod.bracer_source()~=st.source then
+            nh.disabled=true
+            discard("unconfirmed_source")
+            return false
+        end
     end
     return true
 end

@@ -163,7 +163,7 @@ return function(mod)
         local p=mod.active_plugin
         local external=p and p.external_hud
         if external then
-            imgui.text(cfg.language=="zh" and "太刀增幅和界面由 Ascendance 1.15 管理。闪避延迟可在按键页单独启用。" or "Ascendance 1.15 owns Long Sword Boost and HUD. Dodge delay is optional under Input.")
+            imgui.text(cfg.language=="zh" and "太刀增幅和界面由 Ascendance 1.20 管理。闪避延迟可在按键页单独启用。" or "Ascendance 1.20 owns Long Sword Boost and HUD. Dodge delay is optional under Input.")
         end
         if ui.tab==1 then
             local ce,ve=imgui.checkbox(t.enabled.."###WB14_ST_Enabled",cfg.enabled)
@@ -359,7 +359,7 @@ return function(mod)
                 local cl,vl=imgui.combo(t.language.."###WB14_Lang",cfg.language=="en" and 2 or 1,{"简体中文","English"})
                 if cl then cfg.language=(vl==2) and "en" or "zh"; dirty=true end
                 if mod.active_plugin and mod.active_plugin.external_hud then
-                    imgui.text("Ascendance 1.15 | WB14 UI  "..uName)
+                    imgui.text("Ascendance 1.20 | WB14 UI  "..uName)
                 else
                     imgui.text(string.format("Boost: %s | Driver: %s | UI: %s",bName,dName,uName))
                 end

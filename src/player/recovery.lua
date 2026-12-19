@@ -1,9 +1,10 @@
--- Player-only recovery. The original 1.15 provider owns wp03. WB14 uses
+-- Player-only recovery. The original 1.20 provider owns wp03. WB14 uses
 -- each registered weapon's real ledger and never starts a second clock.
 do
     local api={}
     mod.recovery=api
-    local st={wounds=0,clashes=0,seconds=0,extensions=0,duplicates=0,errors=0,contacts=0}
+    local st={wounds=0,clashes=0,seconds=0,extensions=0,duplicates=0,errors=0,contacts=0,
+        recent_hits={},recent_rewards={},timed={}}
     mod.stats.recovery=st
     local live=mod.live
     local function same(a,b) return live(a) and live(b) and mod.same(a,b) end
@@ -12,6 +13,12 @@ do
     end
     local function call(obj,name,...)
         if live(obj) then return obj:call(name,...) end
+    end
+    -- Keep only scalar receipts. Multiple callbacks may run between status
+    -- writes. Never store a live actor, controller or native hit in the log.
+    local function remember(rows,event,limit)
+        if #rows==limit then table.remove(rows,1) end
+        rows[#rows+1]=event
     end
     local function current()
         local p=mod.active_plugin
@@ -36,10 +43,39 @@ do
     function api.rate(s)
         if s==mod.boost.state then return mod.bracer_rate() end
         local ok,combat=pcall(call,mod.cache.hunter,"get_IsCombat")
-        return (ok and combat==true and 4 or 1)*mod.DEV.boost_cost/200
+        local mode=ok and type(combat)=="boolean" and (combat and "combat" or "natural") or "unknown"
+        return (ok and combat==true and 4 or 1)*mod.DEV.boost_cost/200,mode
+    end
+    function api.passive(owner,dt)
+        local s=owner.state
+        local rate,mode=api.rate(s)
+        local before=s.reserve
+        owner.add(rate*dt,"natural")
+        local p=mod.active_plugin
+        local focus=s.last_credit_rate
+        local gen=mod.stats.player.generation
+        local now=os.clock()
+        local window=st.passive
+        local units=s==mod.boost.state and mod.bracer_native or mod.DEV
+        if not p or mode=="unknown" or s.reserve>=units.boost_capacity or s.reserve<=before
+            or not mod.valid(focus) then st.passive=nil;return end
+        if not window or window.generation~=gen or window.serial~=s.serial or window.weapon~=p.id
+            or window.mode~=mode or window.after~=before or window.rate~=rate or window.focus~=focus
+            or now<window.time or now-window.time>.3 then
+            window={weapon=p.id,generation=gen,serial=s.serial,mode=mode,rate=rate,focus=focus,
+                before=before,elapsed=0,frames=0}
+            st.passive=window
+        end
+        window.frames=window.frames+1;window.time=now
+        window.elapsed=window.elapsed+dt;window.after=s.reserve
+        window.points=s.reserve-window.before
+        if window.elapsed>=10-1e-6 then
+            st.timed[p.id.."_"..mode]=window
+            st.passive=nil;mod.status_dirty=true
+        end
     end
     function api.reset(s)
-        s.recovery_count=0
+        s.recovery_count=0;st.passive=nil
     end
     local function extend(owner,kind)
         local s=owner.state
@@ -57,17 +93,23 @@ do
         st.seconds=st.seconds+seconds
         return seconds
     end
-    local function report(owner,p,kind,points,seconds)
+    local function report(owner,p,kind,points,seconds,prior,before,requested)
         if kind=="clash" then st.clashes=st.clashes+1 else st.wounds=st.wounds+1 end
         st.last={weapon=p.id,kind=kind,points=points,seconds=seconds,
-            count=owner.state.recovery_count or 0,serial=owner.state.serial}
+            count=owner.state.recovery_count or 0,serial=owner.state.serial,phase=owner.state.phase,
+            seq=st.wounds+st.clashes,generation=mod.stats.player.generation,
+            before=prior,after=owner.state.reserve,requested=requested,
+            timer_before=before,timer_after=owner.state.remaining}
+        remember(st.recent_rewards,st.last,8)
+        st.passive=nil
         mod.status_dirty=true
     end
     local function award(owner,p,kind,points)
-        -- The 1.15 event grants are fixed. Focus belongs to normal recovery.
+        -- The 1.20 event grants are fixed. Focus belongs to normal recovery.
+        local prior,before=owner.state.reserve,owner.state.remaining
         local added=mod.boost.policy.credit(owner.state,points,1)
         local seconds=extend(owner,kind)
-        report(owner,p,kind,added,seconds)
+        report(owner,p,kind,added,seconds,prior,before,points)
         return added,seconds
     end
     function api.clash(owner,points)
@@ -89,7 +131,7 @@ do
         return true
     end
 
-    -- 1.15 uses the attack row coefficient (0.1 on all 138 rows), a
+    -- 1.20 uses the attack row coefficient (0.1 on all 138 rows), a
     -- weapon factor of 0.5, target class, weak hit and active-phase rates.
     -- Read named fields only. Never use a parts category as an enemy class.
     -- Capture 33172: the old get_ContextHolder-only lookup fell back
@@ -101,9 +143,12 @@ do
     -- Never follow target, parent or attacker context properties.
     local local_context={get_EnemyContext=true,get_EmContext=true,get_Context=true,get__Context=true,
         get_EnemyContextHolder=true,get_EmContextHolder=true,get__ContextHolder=true}
-    local function bind_context(td)
+    -- ENEMY_CATEGORY
+    local function bind_context(td,kind)
         local names={}
-        for _,m in ipairs(td:get_methods()) do
+        local methods=td:get_methods()
+        cache_layout(td,methods,kind,false)
+        for _,m in ipairs(methods) do
             local name=m:get_name()
             if local_context[name] and m:get_num_params()==0 then
                 local ret=m:get_return_type()
@@ -121,7 +166,7 @@ do
         if not kind then return nil,"component_type" end
         local names=access[kind]
         if not names then
-            local ok,list=pcall(bind_context,enemy:get_type_definition())
+            local ok,list=pcall(bind_context,enemy:get_type_definition(),kind)
             names=ok and list or {}
             names[#names+1]="get_ContextHolder"
             access[kind]=names
@@ -160,12 +205,22 @@ do
         if not same(call(m,"get_GameObject"),target) then return nil,"changed" end
         return ctx,"ready"
     end
-    local function category_of(target)
+    local function category_of(target,hit)
         local typ=sdk.typeof("app.EnemyCharacter")
         if not typ then return nil,"component_type" end
         local enemy=call(target,"getComponent(System.Type)",typ)
         if not live(enemy) then return nil,"component" end
         local ctx,reason=read_context(enemy)
+        if not ctx then
+            local ok,c,source,value=pcall(category120,enemy,hit,target)
+            if ok and source then
+                if not same(field(hit,"<DamageOwner>k__BackingField"),target)
+                    or not same(call(target,"getComponent(System.Type)",typ),enemy) then return nil,"component" end
+                st.context_source=source
+                if value~=nil then return value end
+                ctx=c
+            end
+        end
         if not ctx then
             local ok,other,result=pcall(scar_context,target)
             st.scar_lookup=ok and result or "reflection"
@@ -175,10 +230,16 @@ do
         end
         -- app.cEmModuleBasic.Category is app.EnemyDef.CATEGORY. Damage
         -- part indices and the two culling categories use different enums.
+        local ok,cls=pcall(call,ctx,"get_Category")
+        if ok and mod.valid(cls) then return cls end
         local basic=field(ctx,"Basic")
         if not live(basic) or mod.typename(basic)~="app.cEmModuleBasic" then return nil,"basic" end
         local category=field(basic,"Category")
-        if category==nil then return nil,"category" end
+        if category==nil then
+            local ok,v=pcall(call,basic,"get_Category")
+            if ok and mod.valid(v) then return v end
+            return nil,"category"
+        end
         return category
     end
     local function contact(owner,h,hit,fallback)
@@ -198,24 +259,25 @@ do
         local fixed=field(attack,"_FixAttack")
         if not mod.valid(raw) or raw<0 or (p.hosted and raw<=0) or not mod.valid(fixed) or fixed<0 or raw+fixed<=0
             or field(damage,"IsSensorCollision")==true then return false end
-        st.context_source=nil;st.scar_lookup=nil
-        local ok,category,reason=pcall(category_of,target)
+        st.context_source=nil;st.scar_lookup=nil;st.key_lookup=nil
+        local ok,category,reason=pcall(category_of,target,hit)
         -- A tag by itself is insufficient if the damage owner's concrete
         -- enemy component is gone, including a duplicate post-hit callback.
         if ok and reason=="component" then return false end
-        local n
+        local n,weak
         if not ok or category==nil then
             -- A confirmed enemy hit with an unavailable category retains the
             -- old weapon award. Never award this for an invalid hit or animal.
             n=fallback
         elseif category==0 or category==1 then
-            local weak=field(damage,"IsHitWeakPoint_Parts")==true or field(damage,"IsHitWeakPoint_Scar")==true
+            weak=field(damage,"IsHitWeakPoint_Parts")==true or field(damage,"IsHitWeakPoint_Scar")==true
             n=(raw+fixed)*.1*.5*(category==0 and 1 or .1)*(weak and 1 or .5)
                 *(owner.state.phase=="active" and .2 or 1)*mod.boost.profile().boost_cost/200
         end
         if not mod.valid(n) or n<=0 or not live(hit) or not live(attack) or not live(target) or not live(damage)
             or not same(field(hit,"<DamageOwner>k__BackingField"),target)
             or current()~=owner or epoch~=mod.stats.player.generation or serial~=owner.state.serial then return false end
+        local before=owner.state.reserve
         owner.add(n,"hits")
         st.contacts=st.contacts+1
         if not ok or category==nil then
@@ -227,6 +289,12 @@ do
             st.last_category=category
             if st.scar_lookup=="ready" then st.scar_contacts=(st.scar_contacts or 0)+1 end
         end
+        local s=owner.state
+        remember(st.recent_hits,{seq=st.contacts,weapon=p.id,serial=serial,generation=epoch,phase=s.phase,
+            category=st.last_category,source=st.context_source,fallback=st.last_fallback,weak=weak,
+            attack=raw,fixed=fixed,requested=n,before=before,after=s.reserve,points=s.reserve-before,
+            focus=s.reserve>before and s.last_credit_rate or nil},16)
+        st.passive=nil
         return true
     end
     function api.hit(...)
@@ -333,7 +401,7 @@ do
     end
     function api.draw(zh)
         local mode=mod.stats.l0.mode
-        local label=mode=="provider" and "1.15" or (mode=="standalone" and (zh and "独立" or "Standalone")
+        local label=mode=="provider" and "1.20" or (mode=="standalone" and (zh and "独立" or "Standalone")
             or (zh and "未确认" or "Unknown"))
         local state=st.wound_ready and (zh and "已接入" or "Ready") or (zh and "未接入" or "Unavailable")
         imgui.text(string.format(zh and "L0 底座  %s  |  伤口回充  %s  |  异常  %d"

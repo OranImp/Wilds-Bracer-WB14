@@ -119,10 +119,17 @@ end
         with patch.dict(binding, dict(scar=20, natural=.4, combat=1.6)):
             bare = player.host(standalone=True).decode()
             setup = BOOT.replace("not mod.weapons[3].engine", "not mod.weapons[3]")
-            for mode in ("inactive", "natural", "duplicate", "limit", "hit", "weak", "other_hit", "foreign"):
+            for mode in ("inactive", "natural", "duplicate", "limit", "hit", "weak", "other_hit", "foreign",
+                         "key_hit", "key_self", "key_mini", "key_swapped", "key_ignored", "key_enum"):
                 h.case(lua54, bare, None, 10, mode, h.read("recovery"), setup, h.read("standalone_sdk"),
                        provider_mode="absent", scar_api=True, test_slot=number)
-            print("PASS extra WB14 binding with a private 80 point stock and 17 second clock, 8 cases")
+            print("PASS extra WB14 binding with an 80 point stock and 17 second clock, 14 recovery cases")
+            for provider in ("present", "absent"):
+                fixture = h.arm_setup(provider).replace("wpType==10 or wpType==9", "wpType==10 or wpType==9 or wpType==test_slot")
+                for mode in ("arm_ok", "arm_published", "arm_claim", "arm_partial", "arm_switch", "arm_parent"):
+                    h.case(lua54, bare, None, 10, mode, h.MODEL+h.read("arm120"), fixture, h.read("standalone_sdk"),
+                           provider_mode=provider, test_slot=number)
+            print("PASS extra weapon, 12 L0 arm mounting and handoff cases with and without 1.20")
         host = player.host().decode()
         assert host.count(entry.read_text("utf8")) == 1
         if hud:
@@ -160,6 +167,8 @@ end
                                   "mod.stats.cues[p.id].audio,mod.stats.cues[p.id].visual")
             h.case(lib, host, None, 10, "sample_fx", "switch(test_slot)\n"+setup+h.read("sample_cues"),
                    BOOT, test_slot=number)
+            h.case(lib, bare, None, 10, "sample_fx", "switch(test_slot)\n"+setup+h.read("sample_cues"),
+                   BOOT, h.read("standalone_sdk"),provider_mode="present",test_slot=number,expect_wb14_blue=True)
     print("PASS isolated compiled binding, 10 invalid declarations and 2 asset conflicts rejected")
 
 

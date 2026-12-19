@@ -40,7 +40,7 @@ function goObj:call(k,...)
 end
 local rawMake=makeNativePrefabInstance
 makeNativePrefabInstance=function(path)
-    local expected=provider_mode=="absent" and "w14/hud_only/wb_boost/hud/wb14_hud_gui025000.pfb"
+    local expected=provider_mode=="absent" and "w14/hud_v120/wb_boost/hud/wb14_hud_gui025000.pfb"
         or "l0_bracer115/wb_boost/hud/wb14_hud_gui025000.pfb"
     assert(path==expected,path)
     local inst=rawMake(path)

@@ -178,7 +178,7 @@ def check_observer():
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     for name in ("build.py","test_wb14.py","tools/port_ref_weapons.py","tools/test_p0.py",
-                 "tools/build_motbank.py","tools/player_registry.py","tools/wp03_ascendance_115.lua","tests/check_l0_sdk.py",
+                 "tools/build_motbank.py","tools/player_registry.py","tools/wp03_ascendance_120.lua","tests/check_l0_sdk.py",
                  "tests/l0_observer.lua","tests/l0_boost.lua","tests/native2.lua","bench/existing.py","bench/sdk_status.py"):
         (work/name).parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(root/name,work/name)

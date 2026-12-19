@@ -68,7 +68,22 @@ local function pay()
     assert(s.duration==seconds and s.remaining==seconds and s.recovery_count==0)
 end
 s.phase="inactive";s.reserve=cost*2;s.remaining=0;s.duration=seconds
-if mode=="inactive" then
+if mode=="timed" then
+    for _,label in ipairs({"natural","combat"}) do
+        combat=label=="combat"
+        local from=s.reserve
+        local rate=(combat and 4 or 1)*cost/200
+        for n=1,40 do b.policy.advance(owner,.25) end
+        local receipt=assert(st.timed[mod.active_plugin.id.."_"..label])
+        near(receipt.elapsed,10);near(receipt.before,from);near(receipt.after,s.reserve)
+        near(receipt.rate,rate);near(receipt.focus,1);near(receipt.points,10*rate)
+        assert(receipt.frames==40 and not st.passive)
+    end
+    b.policy.advance(owner,.25);assert(st.passive.frames==1)
+    s.reserve=cost*3-.01;b.policy.advance(owner,.25)
+    assert(not st.passive and s.reserve==cost*3)
+    pay();b.policy.advance(owner,.25);assert(not st.passive)
+elseif mode=="inactive" then
     break_wound()
     near(s.reserve,cost*2+quarter);assert(s.remaining==0 and st.wounds==1 and st.seconds==0)
 elseif mode=="natural" then
@@ -94,6 +109,12 @@ elseif mode=="limit" or mode=="mixed" then
         near(s.remaining,2+sum);near(s.duration,math.max(seconds,2+sum))
         near(s.reserve,mode=="limit" and cost+i*quarter or math.min(3*cost,2*cost+i*quarter))
         assert(s.serial==held and st.wounds==i and st.seconds==sum and st.extensions<=3)
+        local receipt=st.recent_rewards[#st.recent_rewards]
+        assert(receipt==st.last and receipt.serial==held and receipt.kind=="wound")
+        near(receipt.requested,quarter);near(receipt.after-receipt.before,receipt.points)
+        near(receipt.timer_after-receipt.timer_before,receipt.seconds)
+        assert(receipt.count==math.min(3,i+(mode=="mixed" and 1 or 0)))
+        if i==4 then assert(receipt.seconds==0 and receipt.points==quarter) end
     end
     pay();grow();break_wound()
     assert(s.remaining==seconds+10 and s.duration==seconds+10 and s.recovery_count==1)
@@ -152,11 +173,12 @@ elseif mode=="timeout" or mode=="ending" then
     if mode=="ending" then s.phase="ending" end
     break_wound()
     near(s.reserve,cost+quarter);assert(s.remaining==0 and st.seconds==0)
-elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
+elseif mode:match("^key_") or mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak" or mode=="small" or mode=="sensor" or mode=="other_hit"
     or mode=="animal" or mode=="bad_damage" or mode=="shell" or mode=="sensor_contact" or mode=="contact_swap"
     or mode=="invalid_then_valid" or mode=="no_category" or mode=="stale_target" or mode=="bad_attack"
     or mode=="missing_basic" or mode=="missing_holder" or mode=="reflect_error" or mode=="wrong_basic" then
-    local category=(mode=="small" or mode=="via_small") and 1 or 0
+    local inherited=mode=="key_small" or mode=="key_small_weak"
+    local category=(inherited or mode=="small" or mode=="via_small" or mode=="key_enum" or mode=="key_hit") and 1 or 0
     local attack=object("app.cAttackParamPl",3020,{_Attack=80,_FixAttack=20,_WeaponType=wpType,_IsSensor=mode=="sensor"})
     local damage=object("app.cDamageParamEm",3021,{IsHitWeakPoint_Parts=false,IsHitWeakPoint_Scar=mode=="weak"})
     basic.Category=category
@@ -194,6 +216,82 @@ elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak"
     local hit=object("app.HitInfo",3024,{["<AttackData>k__BackingField"]=attack,["<DamageData>k__BackingField"]=damage,
         ["<AttackOwner>k__BackingField"]=mode=="other_hit" and object("via.GameObject",3999) or goObj,["<DamageOwner>k__BackingField"]=target,
         ["<AttackIndex>k__BackingField"]=object("idx",3025,{_Index=2})})
+    local key_fallback=mode=="key_ignored" or mode=="key_wrong_enum" or mode=="key_failed"
+    if mode:match("^key_") then
+        enemy.get_ContextHolder=nil
+        local function member(name,kind)
+            local function ty()return {get_full_name=function()return kind end}end
+            return {get_name=function()return name end,get_num_params=function()return 0 end,
+                is_static=function()return false end,get_type=ty,get_return_type=ty}
+        end
+        local function props(o,methods,fields)
+            local td=o:get_type_definition()
+            function td:get_methods()return methods end
+            function td:get_fields()return fields end
+            function o:get_type_definition()return td end
+        end
+        local kt="app.TARGET_ACCESS_KEY"
+        local key={}
+        local old=sdk.find_type_definition
+        function sdk.find_type_definition(kind)
+            if kind~="app.TargetAccessKeyUtil" then return old(kind) end
+            return {get_method=function(_,name)
+                assert(name=="getEnemyContext(app.TARGET_ACCESS_KEY, System.Boolean)")
+                return {call=function(_,receiver,k,flag)
+                    assert(not receiver and k==key and flag==false)
+                    if mode=="key_failed" then error("not ready") end
+                    if mode=="key_swapped" then hit["<DamageOwner>k__BackingField"]=goObj end
+                    return em
+                end}
+            end}
+        end
+        local list={member("get_TargetContext","app.cEnemyContext")}
+        local attrs={}
+        if inherited then
+            -- A child member exists, but the only populated context is
+            -- declared on the parent. Never substitute the part's category.
+            damage.IsHitWeakPoint_Parts=mode=="key_small_weak"
+            attrs[1]=member("_AccessKey",kt)
+            enemy._AccessKey=nil;enemy._Context=holder
+            local base={get_methods=function()return {} end,
+                get_fields=function()return {member("_Context","app.cEnemyContextHolder")} end}
+            props(enemy,list,attrs)
+            local td=enemy:get_type_definition()
+            function td:get_parent_type()return base end
+        elseif mode=="key_enum" or mode=="key_wrong_enum" then
+            list[2]=member("get_Category",mode=="key_enum" and "app.EnemyDef.CATEGORY" or "app.user_data.EmParamParts.INDEX_CATEGORY")
+            enemy.get_Category=1
+        elseif mode=="key_mini" then
+            local kind="app.EnemyCharacter.MINI_COMPONENT_HOLDER"
+            attrs[1]=member("_MiniComponentHolder",kind)
+            enemy._MiniComponentHolder=object(kind,3090,{_ScarManager=object(scarManager,3091,{get__Context=holder,get_GameObject=target})})
+        elseif mode=="key_base" or mode=="key_base_ctx" or mode=="key_base_hit" then
+            local receiver=mode=="key_base_hit" and hit or enemy
+            local name=mode=="key_base_hit" and "get_DamageOwnerKey" or mode=="key_base_ctx"
+                and "get_EnemyContext" or "get_SelfAccessKey"
+            local base={get_methods=function()
+                return {member("get_AttackOwnerKey",kt),member(name,mode=="key_base_ctx" and "app.cEnemyContext" or kt)}
+            end,get_fields=function() return {} end}
+            props(receiver,list,{})
+            local td=receiver:get_type_definition()
+            function td:get_parent_type() return base end
+            receiver[name]=mode=="key_base_ctx" and em or key
+            receiver.get_AttackOwnerKey=function() error("wrong side") end
+        elseif mode=="key_self" then
+            list[2]=member("get_TargetAccessKey",kt)
+            enemy.get_TargetAccessKey=key
+        else
+            local side=mode=="key_ignored" and "Attack" or "Damage"
+            if mode=="key_field" then
+                props(hit,{},{member("<DamageOwnerKey>k__BackingField",kt)})
+                hit["<DamageOwnerKey>k__BackingField"]=key
+            else
+                props(hit,{member("get_"..side.."OwnerKey",kt)},{})
+                hit["get_"..side.."OwnerKey"]=key
+            end
+        end
+        if not inherited and mode~="key_base" and mode~="key_base_ctx" then props(enemy,list,attrs) end
+    end
     local lookup_error=({via_absent="component",via_foreign="owner",via_switched="changed",
         via_bad_holder="holder",via_bad_context="context",via_error="reflection"})[mode]
     local lookups_via=0
@@ -234,7 +332,7 @@ elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak"
     if mode=="stale_target" then target.dead=true end
     if mode=="bad_attack" then attack._Attack=0/0 end
     if mode=="sensor_contact" then damage.IsSensorCollision=true end
-    local fallback_reason=lookup_error and "holder" or ({ctx_declined="holder_type",no_category="category",missing_holder="holder",missing_basic="basic",
+    local fallback_reason=(key_fallback or lookup_error) and "holder" or ({ctx_declined="holder_type",no_category="category",missing_holder="holder",missing_basic="basic",
         wrong_basic="basic",reflect_error="reflection"})[mode]
     if mode=="no_category" then basic.Category=nil end
     if mode=="missing_holder" then enemy.get_ContextHolder=nil end
@@ -253,22 +351,33 @@ elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak"
             f.pre({[2]=hunterObj,[3]=hit});f.post(0)
         end
     end
-    local reward=(mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid"
+    local reward=(mode:match("^key_") and not key_fallback and mode~="key_swapped" or mode=="weak" or mode=="small" or mode=="hit" or mode=="invalid_then_valid"
         or mode=="ctx_direct" or mode=="ctx_holder" or mode=="ctx_next"
         or mode=="via_direct" or mode=="via_large" or mode=="via_small") and
-        (mode=="weak" and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (fallback_reason and 1 or 0)
+        ((mode=="weak" or mode=="key_small_weak") and 5 or 2.5)*(category==1 and .1 or 1)*cost/200 or (fallback_reason and 1 or 0)
     if mode=="invalid_then_valid" then
         damage.IsSensorCollision=true;strike();strike();damage.IsSensorCollision=false
         assert(st.contacts==0 and s.reserve==2*cost)
     end
     strike();near(s.reserve,2*cost+reward)
     if mode=="contact_swap" then wpType=useCB and 9 or 10 end
-    if mode=="via_retarget" then hit["<DamageOwner>k__BackingField"]=target end
+    if mode=="via_retarget" or mode=="key_swapped" then hit["<DamageOwner>k__BackingField"]=target end
     pay();strike();near(s.reserve,cost+reward*(fallback_reason and 2 or 1.2))
     if fallback_reason then
         assert(st.fallbacks==2 and st.last_fallback==fallback_reason)
     elseif reward>0 then assert((st.fallbacks or 0)==0 and st.last_category==category) end
     assert(st.contacts==(reward==0 and 0 or 2))
+    assert(#st.recent_hits==st.contacts)
+    for i,r in ipairs(st.recent_hits) do
+        assert(r.weapon==mod.active_plugin.id and r.seq==i and r.attack==80 and r.fixed==20)
+        assert(r.phase==(i==1 and "inactive" or "active"))
+        local delta=reward*((i==1 or fallback_reason) and 1 or .2)
+        near(r.requested,delta);near(r.points,delta);near(r.after-r.before,delta)
+        if inherited then
+            assert(r.source=="_Context" and r.category==1 and not r.fallback and r.focus==1)
+            assert(r.weak==(mode=="key_small_weak"))
+        end
+    end
     if mode:match("^via_") then
         assert(st.errors==0 and not st.last_error)
         if mode=="via_direct" then
@@ -281,6 +390,10 @@ elseif mode:match("^ctx_") or mode:match("^via_") or mode=="hit" or mode=="weak"
             assert(st.scar_contacts==2 and st.context_source=="mcEnemyScarManager.get__Context")
             assert(st.scar_lookup=="ready" and not st.last_fallback and lookups_via==2)
         end
+    end
+    if mode:match("^key_base") then
+        local evidence=mode=="key_base_hit" and st.hit_schema or st.enemy_schema
+        assert(evidence.layers==2 and #evidence.candidates>=2 and st.context_source)
     end
     if mode:match("^ctx_") then
         assert(lookups==1 and st.context_metadata)

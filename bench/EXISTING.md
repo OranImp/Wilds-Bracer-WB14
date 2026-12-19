@@ -6,7 +6,7 @@
 
 [玩家 SDK](../docs/PLAYER_SDK.md)核对武器、会话、原序号、动作路线和一次性付款。`python -B tests/check_weapon_sdk.py` 检查两把武器的授权与拒绝，持有固定公开包时追加 `--release <zip>` 验证实际盾斧回调。
 
-[玩家版](../docs/L0_PLAYER.md)沿用盾斧专属引擎、虫棍动作与完整太刀 1.15。`python -B tests/check_player.py` 模拟三种起始武器。`--release <zip>` 另用校验过的公开包测试实际盾斧引擎，`--hud02 <zip> --ascendance <FMM>` 核对本地完整包和两脚本更新。单独记录原生护腕、计时、重开和恢复验证。禁止使用旧太刀作为替代。
+[玩家版](../docs/L0_PLAYER.md)沿用盾斧专属引擎、虫棍动作与完整太刀 1.20。`python -B tests/check_player.py` 模拟三种起始武器。`--release <zip>` 另用校验过的公开包测试实际盾斧引擎，`--hud02 <zip> --ascendance <FMM>` 核对本地完整包和两份脚本和字体更新。单独记录原生护腕、计时、重开和恢复验证。禁止使用旧太刀作为替代。
 
 按默认键分别检查 G 直接增幅和 Z 增幅出招。盾斧收刀 Z 必须先观察到实际拔刀，再由剑或斧的招式回执结算。只看到开启动作、格数减少或特效出现均不足以认定通过。覆盖旧动作引用、改变武器或改键、请求被拒、长按、重复输入和储备不足。保留 CB07 独立用例作为历史基线，不把它的收刀 Z 结果计入玩家版验收。
 
@@ -24,7 +24,7 @@ python -B bench/kit.py audit
 python -B build.py --l0-sdk
 ```
 
-太刀保留完整 Ascendance 1.15，仅通过 `tools/wp03_ascendance_115.lua` 观察。盾斧和操虫棍由 `src/native2/host.lua` 登记。自研武器只使用新版 GUI025000。实机验证与离线观察需分开记录。
+太刀保留完整 Ascendance 1.20，仅通过 `tools/wp03_ascendance_120.lua` 观察。盾斧和操虫棍由 `src/native2/host.lua` 登记。自研武器只使用新版 GUI025000。实机验证与离线观察需分开记录。
 
 双刀由[二代清单](../src/native2/weapons/wp02.json)登记。运行 `python -B bench/wb.py check wp02` 验证[候选观察](../docs/wp02.md)，无需旧版引擎或独立安装包。`existing l0` 仍只回归盾斧和操虫棍。
 

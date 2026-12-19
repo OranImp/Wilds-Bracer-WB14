@@ -1,7 +1,31 @@
--- Hide both 1.15 declarations from real player boot. A partial install
+-- Hide both 1.20 declarations from real player boot. A partial install
 -- must never be treated as an unowned forearm.
 local definition=sdk.find_type_definition
 local provider=provider_mode
+-- Match real per-file descriptor reads, leaving companion paths on the base mock.
+do
+local original_userdata=sdk.create_userdata
+function sdk.create_userdata(kind,path)
+    local obj=original_userdata(kind,path)
+    if not obj or kind~="soundlib.SoundBankListData" then return obj end
+    local bank=({["w14/sound/wb14_arm_v120.user"]="sound/wwise/wb14_arm_v120.sbnk",
+        ["w14/sound/wb14_hud_v120.user"]="sound/wwise/wb14_hud_v120.sbnk"})[path]
+    if not bank then return obj end
+    assert(provider=="absent","private bank opened with an active or ambiguous provider")
+    obj._bankPath=bank
+    function obj:get_field(field)
+        assert(field=="_BankList")
+        return {
+            call=function(_,k) assert(k=="get_Length");return 1 end,
+            get_element=function(_,i)
+                assert(i==0)
+                return {call=function(_,k) assert(k=="get_ResourcePath");return bank end}
+            end,
+        }
+    end
+    return obj
+end
+end
 local scarManager="app.mcEnemyScarManager"
 local changeName="changeState(System.Int32, app.cEmModuleScar.cScarParts.STATE, app.EnemyScar.CreateInfo, System.Boolean, System.Boolean)"
 local access="app.TargetAccessKeyUtil"

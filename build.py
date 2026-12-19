@@ -394,7 +394,7 @@ def build_l0(out: Path, *, trace_entry: bool = False) -> Path:
     modules = (
         "core/native.lua", "core/hotkey.lua", "core/config.lua", "core/player.lua",
         "core/command_result.lua", "core/input.lua", "ui/locales.lua",
-        "native2/host.lua", "../tools/wp03_ascendance_115.lua",
+        "native2/host.lua", "../tools/wp03_ascendance_120.lua",
         "native2/ability.lua", "native2/gauntlet_animation.lua",
         "native2/boost.lua", "native2/diagnostics.lua", "native2/sdk.lua",
     )
@@ -439,9 +439,9 @@ def main():
     ap.add_argument("--l0", "--l0-sdk", action="store_true", help="Build the L0 observation SDK only")
     ap.add_argument("--trace-entry", action="store_true", help="Separate developer SDK with an optional read-only entry counter")
     ap.add_argument("--l0-player", type=Path, metavar="ZIP", help="Build from pinned HUD02 or public v1.2.2-test resources")
-    ap.add_argument("--standalone", action="store_true", help="Include WB14 shared resources and make 1.15 optional")
+    ap.add_argument("--standalone", action="store_true", help="Include WB14 shared resources and make 1.20 optional")
     ap.add_argument("--hud-template", type=Path, help="Retail wp00_eua.user.3 or verified WB14 hud.user.3 for standalone")
-    ap.add_argument("--ascendance", type=Path, metavar="FMM", help="Also compare all 32 original 1.15 files against the supplied archive")
+    ap.add_argument("--ascendance", type=Path, metavar="FMM", help="Verify the full local 1.20 FMM and derive standalone model, GUI and sound assets without caches")
     ap.add_argument("--weapon", help="Build standalone package for a specific weapon key (e.g. wp10)")
     ap.add_argument("--all", action="store_true", help="Build unified All-Weapons bundle")
     args = ap.parse_args()

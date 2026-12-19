@@ -31,8 +31,20 @@ STUB = ('local e=' + STUB + '\ne.wb14=_G.WB14_HOST;e.player_version=e.wb14.VERSI
         'local function no()return false end\n'
         'e.driver115={key_confirm=no,begin_draw=no,step_draw=no,cancel_draw=no,can_settle=no,'
         'controller_changed=no,offer=no,cancel_receipt=no,owns_receipt=no,can_queue=no,blocks_fallback=no};return e')
-BOOT, SEP, _ = fixture("setup.lua").partition("local function observer()")
+PLAYER_SETUP = fixture("setup.lua").replace("Ascendance-1.15", "Ascendance-1.20")
+BOOT, SEP, _ = PLAYER_SETUP.partition("local function observer()")
 assert SEP
+
+
+def arm_setup(provider):
+    if provider == "present":
+        return PLAYER_SETUP
+    start = BOOT.replace("not mod.weapons[3].engine", "not mod.weapons[3]")
+    _, _, tail = PLAYER_SETUP.partition("observer()\nswitch(10)")
+    assert tail
+    return start + "switch(10)" + tail
+
+
 MODEL, SEP, CASES = fixture("model.lua").partition("-- MODEL CASES")
 assert SEP
 # g_twice swaps the complete reflection API for names. The single
@@ -64,7 +76,7 @@ def case(lib, host, engine, first, mode, test, setup=None, before="", **params):
     # and mock locals exactly like an installed autorun file.
     g.load_player = lua.execute("return function()\n" + host + "\nend", name="@player/host.lua")
     code = "\n".join((header, read("references"), before, "local mod=load_player()", TICK,
-                      fixture("setup.lua") if setup is None else setup, test))
+                      PLAYER_SETUP if setup is None else setup, test))
     try:
         lua.execute(code, name="@player/" + mode + ".lua")
     except Exception as exc:
@@ -431,7 +443,7 @@ def invalid_inputs():
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp)/"bad"
         for fn, size in ((player.inputs, 7), (player.inputs, 60568158), (player.inputs, 40141587),
-                         (player.original_files, 43368907), (player.catalog, 6208)):
+                         (player.original_files, 43403111), (player.catalog, 6208)):
             with file.open("wb") as stream:
                 stream.truncate(size)
             try:

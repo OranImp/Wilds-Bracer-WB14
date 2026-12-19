@@ -25,7 +25,8 @@ function hunterObj:call(name,...)
 end
 local function sample(on)
     keyState[vk]=on
-    if player_case=="dash_shift" or player_case=="dash_late" or player_case=="dash_mouse"
+    if player_case=="dash_shift" or player_case=="dash_tap" or player_case=="dash_tap_move"
+        or player_case=="dash_tap_damage" or player_case=="dash_tap_switch" or player_case=="dash_late" or player_case=="dash_mouse"
         or player_case=="dash_pad" or player_case=="dash_rebind" then
         -- Shift already holds DASH and ATTACK_SP_B. Physical Z adds
         -- only the merged primary and secondary at 29866 ms.
@@ -43,6 +44,7 @@ s.reserve=600
 -- Replay capture 33172. A moving draw may stay on cWpOn or become
 -- cWpMoveOn. Neither sprint nor a repeated key pays for the carrier.
 local sprint={
+    dash_tap={0,9,"cDash"},dash_tap_move={0,9,"cDash"},dash_tap_damage={0,9,"cDash"},dash_tap_switch={0,9,"cDash"},
     dash_shift={0,9,"cDash"},dash_late={0,9,"cDash"},dash_mouse={0,9,"cDash"},
     dash_pad={0,9,"cDash"},dash_rebind={0,9,"cDash"},
     dash={0,9,"cDash"},dash_move={0,9,"cDash"},dash_stop={0,12,"cDashStop"},
@@ -63,21 +65,35 @@ if start then
     end
     if not weaponDrawn then
         assert(draws==1 and requests==0 and s.serial==0 and s.reserve==600,"missing sprint draw")
-        if player_case=="dash_interrupt" then
+        if player_case=="dash_tap_switch" then
+            wpType=0;sample(false);tick(4,.016)
+            assert(not mod.active_plugin and not plugin.driver_busy() and not mp.pending)
+            weaponDrawn=true;pose(1,14,"cIdle");wpType=10;tick(25,.016)
+            assert(draws==1 and requests==0 and not mp.active and not mod.input.peek())
+            assert(s.serial==0 and s.reserve==600 and mod.stats.weapon_sdk.paid==0)
+            return
+        end
+        if player_case=="dash_interrupt" or player_case=="dash_tap_damage" then
             pose(0,17,"cDamaged");sample(false)
             weaponDrawn=true;pose(1,14,"cIdle");tick(25,.016)
             assert(requests==0 and not plugin.driver_busy() and s.serial==0 and s.reserve==600)
             return
         end
-        if player_case=="dash_move" then pose(1,1,"cWpMoveOn") end
+        if player_case=="dash_move" or player_case=="dash_tap_move" then pose(1,1,"cWpMoveOn") end
         if player_case=="dash_late" or player_case=="dash_shift" then
             sample(true);assert(mod.stats.driver_input.samples>0 and not evalCmd(112,true))
         end
-        sample(false);weaponDrawn=true;sample(true)
+        sample(false);weaponDrawn=true;sample(not player_case:match("^dash_tap"))
     end
     sample(false);tick(3,.016)
     local active=assert(mp.active)
     assert(active.stage=="spiral" and s.serial==1 and s.reserve==400 and requests==1)
+    if player_case:match("^dash_tap") then
+        for _=1,16 do sample(false) end
+        assert(draws==1 and requests==1 and mp.active==active and not mod.input.peek())
+        assert(mod.stats.weapon_sdk.paid==1 and mod.stats.errors==0 and keyState[16] and not keyState[vk])
+        return
+    end
     for _=1,4 do
         sample(true)
         if player_case=="dash_shift" then assert(not evalCmd(112,true),"held Shift leaked a Z attack") end

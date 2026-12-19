@@ -1,7 +1,7 @@
 -- Player host: no sidecar engine for the long sword and no second combat clock.
 do
     local profiles={
-        wp03={owner="Ascendance-1.15",external=true,hud="native",arm="native"},
+        wp03={owner="Ascendance-1.20",external=true,hud="native",arm="native"},
         -- PLAYER_PROFILES
     }
     mod.bracer_profiles=profiles
@@ -23,7 +23,10 @@ do
             -- The model adapter uses this marker to retire the old renderer.
             -- Arm audio and forearm effects have their own ownership checks.
             if profile.dev then p.external_gauntlet=true end
-            if profile.audio=="shared" or profile.effect=="shared" then
+            if profile.hosted then
+                local fx,visual=mod.arm_channel(p,profile)
+                assert(fx==mod.bracer_fx and visual==mod.stats.bracer_fx)
+            elseif profile.audio=="shared" or profile.effect=="shared" then
                 mod.bracer_cues.attach(p,profile)
             end
         end
@@ -33,7 +36,8 @@ do
         local h=mod.cache.hunter
         local ok,v=pcall(function() return h:call("get_IsCombat") end)
         local units=mod.bracer_native
-        return ok and v==true and units.boost_combat_per_second or units.boost_natural_per_second
+        local mode=ok and type(v)=="boolean" and (v and "combat" or "natural") or "unknown"
+        return ok and v==true and units.boost_combat_per_second or units.boost_natural_per_second,mode
     end
 
     local nextReport=0
@@ -66,7 +70,7 @@ do
             and info.arm==arm and info.visible==s.visible and info.paused==s.paused and info.in_tent==s.in_tent
             and info.yielded==yielded and info.animation==animation and info.audio_owner==audio and info.effect_owner==effect
         info.serial=s.serial;info.phase=s.phase
-        info.hud=hud;info.arm=arm;info.arm_owner=(arm=="external" or arm=="manual" or arm=="native_owner"
+        info.hud=hud;info.arm=arm;info.arm_owner=mod.stats.bracer_model.private and "shared" or (arm=="external" or arm=="manual" or arm=="native_owner"
             or arm=="already_enabled") and "external" or arm=="enabled" and "shared" or "none"
         info.yielded=yielded;info.animation=animation;info.audio_owner=audio;info.effect_owner=effect
         info.degraded=hud=="catalog_unavailable" or hud=="failed" or arm=="fault"
@@ -82,16 +86,26 @@ do
 
     -- Only serialize numbers, text and flags. Keep dirty state if Windows
     -- reports a failed replacement, and never attempt it on every render tick.
-    local nextWrite=0
+    local nextWrite,backoff=nil,2
     function mod.save_status(force)
         local now=os.clock()
+        -- Coalesce early attach / HUD / audio changes into one snapshot.
+        -- A forced shutdown still flushes immediately, even during backoff.
+        if not nextWrite then nextWrite=now+(mod.stats.l0 and 1 or 0) end
         if not force and now<nextWrite then return end
-        nextWrite=now+.5
+        local stats=mod.stats
+        local previous=stats.status_recoveries
+        if backoff>2 then stats.status_recoveries=(previous or 0)+1 end
         local ok,result=pcall(json and json.dump_file,mod.STATUS_FILE,mod.stats)
         mod.status_dirty=not ok or result==false
         if mod.status_dirty then
-            mod.stats.status_failures=(mod.stats.status_failures or 0)+1
-            nextWrite=now+2
+            stats.status_recoveries=previous
+            stats.status_failures=(stats.status_failures or 0)+1
+            nextWrite=now+backoff
+            backoff=math.min(8,backoff*2)
+        else
+            nextWrite=now+.5
+            backoff=2
         end
     end
 end

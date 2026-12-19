@@ -55,7 +55,11 @@ local late=mode=="delayed" or mode=="late_bank"
 if mode=="late_bank" then nativeMockEnabled=false end
 if not late then tick(64,.055) end
 local audio_failure=mode=="audio_check_error" or mode=="audio_play_error"
-local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio" or audio_failure
+local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio" or audio_failure or expect_unknown_audio
+if expect_unknown_audio then
+    assert(mod.stats.l0.mode=="unknown" and not ba.is_ready("gauntlet") and not ba.is_ready("hud"))
+    assert(#soundMock.loaded==1 and soundMock.loaded[1]=="sound/wwise/vanilla.sbnk" and #soundMock.plays==0)
+end
 if not silent and not late then assert(ba.is_ready("gauntlet"),ba.stats.error or "bank") end
 local bad=mode=="dead_clone" or mode=="stale_clone" or mode=="replaced_sound"
 if bad then

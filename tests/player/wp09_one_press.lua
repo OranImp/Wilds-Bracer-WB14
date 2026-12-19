@@ -21,8 +21,10 @@ local function pose(short,cat,idx,bank,mot)
 end
 function action:get_type_definition() return {get_full_name=function()return o.current_state.action end} end
 local retry=scenario:match("^retry_")
-local dash=scenario=="tap_dash"
-local moving=scenario=="tap_moving" or scenario=="wrong_motion"
+local dash=scenario:match("^tap_dash")
+local moving=scenario=="tap_moving" or scenario=="wrong_motion" or scenario=="tap_dash_move"
+local interrupted=scenario=="tap_interrupted" or scenario=="tap_dash_axe_interrupt"
+local refused=scenario=="tap_refused" or scenario=="tap_dash_axe_refused"
 local single_sample=scenario=="tap_sample"
 local function poll(held,sample)
     if held then down=down+1;assert(down==1) end
@@ -70,7 +72,9 @@ if retry then
 end
 if moving then pose("cWpMoveOn",1,1,20,scenario=="wrong_motion" and 1 or 461)
 else pose("cWpOn",1,0,20,1) end
-if scenario=="tap_axe" then axe=true;mode=api.axe_mode;route="axe";control=cb.axe end
+if scenario=="tap_axe" or scenario:match("^tap_dash_axe") then
+    axe=true;mode=api.axe_mode;route="axe";control=cb.axe
+end
 if scenario=="tap_ready" then weaponDrawn=true end
 if scenario=="tap_poll_only" then
     weaponDrawn=true;poll(false,true);assert(d.drawing.entered and calls==0)
@@ -81,12 +85,12 @@ elseif scenario~="tap_ready" then
 end
 now=now+.016
 weaponDrawn=true
-if scenario=="tap_interrupted" then keyState[1]=true;mergedState[0]=true end
-if scenario=="tap_refused" then refuse=true end
+if interrupted then keyState[1]=true;mergedState[0]=true end
+if refused then refuse=true end
 poll(false)
-if scenario=="tap_interrupted" or scenario=="tap_refused" then
+if interrupted or refused then
     assert(not d.drawing and not control.pending and stats.submitted==0)
-    poll(false);assert(calls==(scenario=="tap_interrupted" and 0 or 1));unpaid();return
+    poll(false);assert(calls==(interrupted and 0 or 1));unpaid();return
 end
 assert(stats.submitted==1 and not d.drawing and calls==1 and stats.route==route,"one tap did not submit")
 assert(stats.carrier==(moving and "cWpMoveOn" or "cWpOn"))

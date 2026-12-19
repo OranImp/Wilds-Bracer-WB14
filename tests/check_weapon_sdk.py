@@ -24,7 +24,7 @@ GATE = ("blocked invalid_route wrong_route unused past_window activation restart
 def manifests(source=ROOT):
     slots = wb.inspect_slots(build)["slots"]
     assert len(slots) == 14 and all(not s["observer_writes"] for s in slots.values())
-    assert slots["wp03"]["player"] == "external_1.15" and slots["wp03"]["routes"] == {}
+    assert slots["wp03"]["player"] == "external_1.20" and slots["wp03"]["routes"] == {}
     assert slots["wp02"]["player"] == "none" and slots["wp02"]["diagnostics"] == "wp02_diagnostics.lua"
     assert {k: v["routes"] for k,v in slots.items() if v["routes"]} == registry.APPROVED
     with tempfile.TemporaryDirectory() as tmp:

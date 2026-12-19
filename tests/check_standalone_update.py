@@ -1,4 +1,4 @@
-"""Rehearse the 14-file HUD02 transition only inside disposable directories.
+"""Rehearse the 39-file HUD02 transition only inside disposable directories.
 
 This test has no game-path option. It opens two authenticated local archives,
 materializes just the affected WB14 resources and checks every move boundary.
@@ -32,7 +32,7 @@ def layout(hud, folder):
         names = {n.casefold(): n for n in old.namelist() if not n.endswith("/")}
         entries = {n: sha(new.read(n)) for n in new.namelist()}
         assert entries == manifest["files"]
-        assert len(entries) == 257 and len({n.casefold() for n in entries}) == 257
+        assert len(entries) == 282 and len({n.casefold() for n in entries}) == 282
         same, changes, additions = set(), set(), set()
         for path, digest in entries.items():
             if path == "modinfo.ini":
@@ -44,11 +44,11 @@ def layout(hud, folder):
             else:
                 assert path == other
                 (same if sha(old.read(other)) == digest else changes).add(path)
-        assert changes == targets and additions == added and len(same) == 242
+        assert changes == targets and additions == added and len(added) == 36 and len(same) == 242
         assert {p.RESOURCES[0], p.RESOURCES[1]} <= same
         before = {n: old.read(n) for n in sorted(targets)}
         after = {n: new.read(n) for n in sorted(targets | added)}
-    print("PASS 242 unchanged including HUD02, 3 WB14 replacements, 11 private additions, no manager metadata in transition")
+    print("PASS 242 unchanged including HUD02, 3 WB14 replacements, 36 private additions, no manager metadata in transition")
     return before, after
 
 
@@ -110,13 +110,17 @@ def trial(root, old, new, cut=None, conflict=None):
 def exercise(before, after):
     with tempfile.TemporaryDirectory(prefix="wb14-standalone-test-") as tmp:
         root = Path(tmp)
-        for label, (old, new) in enumerate(((before, after), (after, before))):
-            trial(root / str(label) / "complete", old, new)
+        for old, new in ((before, after), (after, before)):
+            with tempfile.TemporaryDirectory(dir=root) as case:
+                trial(Path(case), old, new)
             for i in range(1, len(old)+len(new)+1):
-                trial(root / str(label) / str(i), old, new, cut=i)
-            for i, path in enumerate(sorted(old.keys() | new.keys())):
-                trial(root / str(label) / f"conflict-{i}", old, new, conflict=path)
-    print("PASS two full transitions, 34 interrupted move sequences rolled back and 28 foreign files refused")
+                with tempfile.TemporaryDirectory(dir=root) as case:
+                    trial(Path(case), old, new, cut=i)
+            for path in sorted(old.keys() | new.keys()):
+                with tempfile.TemporaryDirectory(dir=root) as case:
+                    trial(Path(case), old, new, conflict=path)
+    print("PASS two full transitions,", 2*(len(before)+len(after)), "interrupted move sequences rolled back and",
+          2*len(before.keys() | after.keys()), "foreign files refused")
 
 
 if __name__ == "__main__":
