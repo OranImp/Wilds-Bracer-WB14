@@ -8,9 +8,9 @@ using System.Windows.Forms;
 [assembly:AssemblyTitle("WB14 安装与卸载助手")]
 [assembly:AssemblyProduct("Wilds Bracer WB14")]
 [assembly:AssemblyCompany("WB14 contributors")]
-[assembly:AssemblyVersion("1.0.1.0")]
-[assembly:AssemblyFileVersion("1.0.1.0")]
-[assembly:AssemblyInformationalVersion("1.0.1+player.2.0.0-rc.3-hotfix.1")]
+[assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyFileVersion("1.1.0.0")]
+[assembly:AssemblyInformationalVersion("1.1.0+player.2.0.0-rc.6-hotfix.9")]
 
 namespace WB14.Setup
 {
@@ -65,10 +65,10 @@ namespace WB14.Setup
                 if (log != null) log.Dispose();
             }
         }
-        internal const string Help = @"WB14 Setup 1.0.1   ·   2.0.0-rc.3-hotfix.1
+        internal const string Help = @"WB14 Setup 1.1.0   ·   2.0.0-rc.6-hotfix.9
   scan | install | repair | deps | uninstall | recover
   --game <绝对路径>          手动输入游戏文件夹或 MonsterHunterWilds.exe
-  --asc <1.15 FMM ZIP>       补齐太刀缺失文件
+  --asc <1.20 FMM ZIP>       补齐可选太刀缺失文件
   --ref <DLL 或 ZIP>         补齐 REFramework
   --d2d <DLL 或 ZIP>         补齐 D2D
   --loader                   启用松散文件加载
@@ -178,7 +178,7 @@ namespace WB14.Setup
             if (check.RefDescription != null) Console.WriteLine(check.RefDescription);
             if (o.Mode == Mode.Recover) return check.Pending ? 3 : 0;
             if (o.Mode == Mode.Uninstall) return plan.Kept > 0 ? 2 : 0;
-            if (o.Mode == Mode.Dependencies) return check.Dependencies == 4 && !check.VersionWarning ? 0 : 2;
+            if (o.Mode == Mode.Dependencies) return check.Dependencies == 2 && !check.VersionWarning && !check.OptionalWarning ? 0 : 2;
             return check.Problems == 0 ? 0 : 2;
         }
         private static string Value(string[] args, ref int i)

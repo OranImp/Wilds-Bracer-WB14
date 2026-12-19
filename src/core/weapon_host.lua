@@ -221,13 +221,25 @@ return function(mod)
         return p
     end
     function host.shutdown_all()
+        local clean=true
         for _,p in pairs(host.plugins) do
             if not p.closed and p.engine and p.engine.shutdown then
                 p.closed=true
                 local ok,err=pcall(p.engine.shutdown)
-                if not ok then fault(p,"shutdown",err) end
+                if not ok or err==false then
+                    clean=false
+                    fault(p,"shutdown",ok and "shutdown refused" or err)
+                elseif mod.bracer_profiles and p.engine.wb14==mod then
+                    -- A reset may reuse the Lua cache. Never discard a module
+                    -- which has been replaced by a different owner.
+                    p.engine.alive=false
+                    if package and package.loaded and package.loaded[p.engine_module]==p.engine then
+                        package.loaded[p.engine_module]=nil
+                    end
+                end
             end
         end
+        return clean
     end
 end
 end)()

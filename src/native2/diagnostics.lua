@@ -56,6 +56,22 @@ do
         return a.seq~=b.seq or a.action~=b.action or a.category~=b.category or a.index~=b.index
             or a.bank~=b.bank or a.motion~=b.motion
     end
+    -- Constant-space interval totals. Entry counts only exist for adjacent
+    -- samples with a working trace and a known local owner.
+    local function account(view,s,before,now)
+        local c=view.coverage
+        c.samples=c.samples+1
+        if not s.motion_continuous or not before or not before.drawn or not now or not now.drawn then
+            if s.continuous then c.pose_gaps=c.pose_gaps+1 end
+            return
+        end
+        local calls=s.entry_calls
+        if calls==nil then return end
+        c.entry_samples=(c.entry_samples or 0)+1
+        c.entry_calls=(c.entry_calls or 0)+calls
+        c.same_signature=(c.same_signature or 0)+((calls==1 and not changed(before,now)) and 1 or 0)
+        c.multiple_calls=(c.multiple_calls or 0)+(calls>1 and 1 or 0)
+    end
     local function transition(e,before,now,calls)
         if not before or not now then return end
         if calls and calls>1 then e.result="multiple_calls"
@@ -111,7 +127,7 @@ do
             mod.stats.last_diagnostic={closed=true,weapon=p.id,epoch=view.epoch,frame_index=view.frame_index,
                 ability_state=view.ability_state,entry_mode=view.entry_mode,edge_count=view.edge_count,
                 motion_continuous=view.motion_continuous,continuous=view.continuous,events=view.events,
-                capabilities=view.capabilities,field_read=view.field_read}
+                capabilities=view.capabilities,field_read=view.field_read,coverage=view.coverage}
         end
         function stream.clear()
             if view then mod.status_dirty=true end
@@ -138,7 +154,8 @@ do
             if not continuous then
                 finish()
                 epoch=epoch+1
-                view={epoch=epoch,data={},events={},edge_count=0,entry_mode=mod.native2.entry_mode or "poll"}
+                view={epoch=epoch,data={},events={},edge_count=0,entry_mode=mod.native2.entry_mode or "poll",
+                    coverage={first_frame=index,samples=0,pose_gaps=0}}
                 views[p.id]=view
                 mod.status_dirty=true
             end
@@ -151,6 +168,7 @@ do
                 sample.entry_calls=mod.native2.read_entries(id(mod.cache.hunter),sample.motion_continuous)
             end
             local position=pose(sample)
+            account(view,sample,previous and previous.pose,position)
             local dirty=trace(view,sample,previous and previous.pose,position)
             previous={key=key,index=index,time=now,ctrl=ctrl,motion=motion,layer=layer,pose=position}
             view.frame_index=index;view.ability_state=row.state

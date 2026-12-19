@@ -89,7 +89,7 @@ namespace WB14.Setup
             log = logger;
             payload = pack;
             SuspendLayout();
-            Text = "WB14  ·  安装与卸载助手 1.0.1";
+            Text = "WB14  ·  安装与卸载助手 1.1.0";
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Microsoft YaHei UI", 9.5f);
             small = new Font("Microsoft YaHei UI", 9f);
@@ -217,9 +217,9 @@ namespace WB14.Setup
         {
             pageView.AutoScroll = true;
             var options = Place(pageView, new Panel(), 12, 0, 856, 284);
-            TextAt(options, "按需选择本地前置文件。留空时只检查，已存在的前置文件不会被覆盖。", 3, 1, 843, 28,
+            TextAt(options, "盾斧和操虫棍可独立运行。按需选择本地文件，留空时仅检查，已有前置不会被覆盖。", 3, 1, 843, 28,
                    Muted, small);
-            SourceRow(options, asc, 36, "太刀 1.15", "https://www.bilibili.com/video/BV12hUAzbEvK/", true);
+            SourceRow(options, asc, 36, "太刀 1.20（可选）", "https://www.bilibili.com/video/BV12hUAzbEvK/", true);
             SourceRow(options, refPath, 78, "REFramework", RefBuilds.Source, false);
             SourceRow(options, d2d, 120, "D2D（可选）", "https://github.com/cursey/reframework-d2d", false);
             Check(options, loader, 163, "启用松散文件加载   ·   仅更新 LooseFileLoader_Enabled，先备份配置");
@@ -235,7 +235,7 @@ namespace WB14.Setup
         {
             TextAt(host, caption, 4, y, 141, 31, Dark, bold);
             Input(host, input, caption, 145, y + 2, 488);
-            help.SetToolTip(input, zip ? "选择原作者的 1.15 FMM ZIP，或拖入此框。"
+            help.SetToolTip(input, zip ? "选择完整的 1.20 FMM ZIP，或拖入此框。"
                                        : "选择已核验的 DLL 或包含该 DLL 的 ZIP。");
             ButtonAt(host, zip ? "选择 ZIP" : "DLL / ZIP", 643, y - 2, 102, 34,
                      () =>
@@ -318,13 +318,13 @@ namespace WB14.Setup
                                                                             : Warn;
                     files.Items.Add(item);
                 }
-                if (!all.Checked && (last.Matches == 245 || last.Missing == 245))
+                if (!all.Checked && (last.Matches == 281 || last.Missing == 281))
                 {
-                    var row = new ListViewItem(new[] { "玩家包", last.Matches == 245 ? "完整" : "未安装",
+                    var row = new ListViewItem(new[] { "玩家包", last.Matches == 281 ? "完整" : "未安装",
                                                        "WB14 L0 " + Payload.Version,
-                                                       last.Matches == 245 ? "245 个文件均与清单一致。"
-                                                                           : "可从内置玩家包安装 245 个文件。" });
-                    row.ForeColor = last.Matches == 245 ? Teal : Muted;
+                                                       last.Matches == 281 ? "281 个文件均与清单一致。"
+                                                                           : "可从内置玩家包安装 281 个文件。" });
+                    row.ForeColor = last.Matches == 281 ? Teal : Muted;
                     row.ToolTipText = row.SubItems[3].Text;
                     files.Items.Add(row);
                 }

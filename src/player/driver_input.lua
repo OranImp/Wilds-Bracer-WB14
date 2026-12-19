@@ -103,6 +103,16 @@ do
         if not ok or not match then api.clear() end
         return ok and match==true
     end
+    -- Sample before motion_player.step. An edge on the completion frame
+    -- belongs to the old move. The normal sampler still tracks key release.
+    function api.queue()
+        local p=mod.active_plugin
+        if p and p.driver_busy and p.driver_busy() then
+            mod.input.consume("driver")
+            return
+        end
+        mod.input.queue("driver")
+    end
     function api.sample(primary,secondary,merged,pad)
         if primary and secondary and api.matches(merged,pad) then
             trace.samples=trace.samples+1

@@ -10,8 +10,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from bench.sdk_status import FORMAT
 from bench.existing import literals, lua51, lua54, runtime
-from tools import build_player as player
+from tools import build_player as player, player_font
 from tools import build_cb07 as cb
 from check_cb07 import effects, fixture
 
@@ -25,13 +26,25 @@ TICK, MARK, _ = MOCK["TESTS"].partition("-- 1. Bootstrap")
 assert MARK
 STUB = MOCK["HOSTED_ENGINE_STUB"].split('package.loaded["wb14.wp09_engine"] = ', 1)[1]
 assert "wp03" not in STUB
-STUB = ('local e=' + STUB + '\ne.wb14=_G.WB14_HOST;e.player_version=e.wb14.VERSION;e.alive=true\n'
+STUB = ('local e=' + STUB + '\ne.wb14=_G.WB14_HOST;e.player_version=e.wb14.VERSION;e.player_build=e.wb14.PLAYER_BUILD;e.alive=true\n'
         'e.wb14_effect_bridge=e.wb14.arm_events\n'
         'local function no()return false end\n'
         'e.driver115={key_confirm=no,begin_draw=no,step_draw=no,cancel_draw=no,can_settle=no,'
         'controller_changed=no,offer=no,cancel_receipt=no,owns_receipt=no,can_queue=no,blocks_fallback=no};return e')
-BOOT, SEP, _ = fixture("setup.lua").partition("local function observer()")
+PLAYER_SETUP = fixture("setup.lua").replace("Ascendance-1.15", "Ascendance-1.20")
+BOOT, SEP, _ = PLAYER_SETUP.partition("local function observer()")
 assert SEP
+
+
+def arm_setup(provider):
+    if provider == "present":
+        return PLAYER_SETUP
+    start = BOOT.replace("not mod.weapons[3].engine", "not mod.weapons[3]")
+    _, _, tail = PLAYER_SETUP.partition("observer()\nswitch(10)")
+    assert tail
+    return start + "switch(10)" + tail
+
+
 MODEL, SEP, CASES = fixture("model.lua").partition("-- MODEL CASES")
 assert SEP
 # g_twice swaps the complete reflection API for names. The single
@@ -63,7 +76,7 @@ def case(lib, host, engine, first, mode, test, setup=None, before="", **params):
     # and mock locals exactly like an installed autorun file.
     g.load_player = lua.execute("return function()\n" + host + "\nend", name="@player/host.lua")
     code = "\n".join((header, read("references"), before, "local mod=load_player()", TICK,
-                      fixture("setup.lua") if setup is None else setup, test))
+                      PLAYER_SETUP if setup is None else setup, test))
     try:
         lua.execute(code, name="@player/" + mode + ".lua")
     except Exception as exc:
@@ -150,10 +163,40 @@ def replay(lib, host, engine):
     print("PASS", runtime(lib).lua_implementation, total, "CB07 replays", "packaged engine" if engine else "host bridge")
 
 
-def player_cases(lib, host, engine):
+def font_cases(lib, host, engine):
+    required = set(range(32, 127)) | {ord(c) for c in host + (engine or "") if ord(c) >= 128}
+    pages = []
+
+    def page(text):
+        assert "\ufffd" not in text and "? +" not in text
+        assert not re.search(r"[\u4e00-\u9fff]\?|\?[\u4e00-\u9fff]", text)
+        pages.append({ord(c) for c in text if c.isprintable()})
+
+    def atlas(name, size, ranges):
+        assert name == Path(player_font.FONT).name and size == 24
+        values = [ranges[i] for i in range(1, len(ranges)+1)]
+        assert values[-1] == 0 and len(values) % 2 == 1
+        declared = set()
+        for i in range(0, len(values)-1, 2):
+            lo, hi = values[i:i+2]
+            assert 0 < lo <= hi < 0xffff and (i == 0 or values[i-1] < lo)
+            declared.update(range(lo, hi+1))
+        missing = (required.union(*pages)) - declared
+        assert not missing, "".join(map(chr, sorted(missing)))
+
+    for first in (3, 9, 10):
+        case(lib, host, engine, first, "default_font", read("ui_font"), BOOT,
+             verify_atlas=atlas, verify_page=page)
+    assert len(pages) == 36
+    print("PASS", runtime(lib).lua_implementation, "36 zh/en menu views,", len(required), "atlas codepoints")
+
+
+def player_cases(lib, host, engine, *, build=player.PLAYER_BUILD):
+    font_cases(lib, host, engine)
     total = 0
     for first in (3, 9, 10):
-        case(lib, host, engine, first, "settings", read("menu"), BOOT)
+        case(lib, host, engine, first, "settings", read("menu"), BOOT, expected_version=FORMAT,
+             expected_build=build)
         case(lib, host, engine, first, "preferences", read("preferences"), BOOT, """
             local prefsFile="wb14_native2_animation.json"
             local loads,writes=0,0
@@ -182,7 +225,7 @@ def player_cases(lib, host, engine):
     for mode in "holstered drawn no_stock reject stale_pose switch pause lost_layer disabled".split():
         case(lib, host, engine, 10, mode, read("gesture"), BOOT)
         total += 1
-    for mode in ("normal own switch native refuse restore_fail late declared visible alien dead lost_parent layers "
+    for mode in ("normal own switch native refuse restore_fail resume yield_recover lost_at_end late declared visible alien dead lost_parent layers "
                  "no_clip foreign_clip shrink reject_clip swap takeover expired replaced restart interrupt last_claim "
                  "dead_has_motion dead_in_layer revoke_motion").split():
         case(lib, host, engine, 10, mode, MODEL + read("animation"))
@@ -196,7 +239,7 @@ def player_cases(lib, host, engine):
         total += 1
     for mode in ("layer_bounds lost_layer lost_body no_sdk no_master other override duplicate carry reset hit stale_gui "
                  "stale_instance wrong_gui bad_view hud_only catalog_guard nan status bank_shrink bank_resize "
-                 "bank_dead bank_recovered fresh_report").split():
+                 "bank_dead bank_recovered bank_setup bank_write bank_foreign bank_rollback fresh_report").split():
         case(lib, host, engine, 10, mode, read("safety"))
         total += 1
     print("PASS", runtime(lib).lua_implementation, total, "player cases", "packaged engine" if engine else "host bridge")
@@ -215,20 +258,30 @@ def cue_fixture():
     end
     function o:add_ref()""")
     resource = mock[mock.index("function sdk.create_resource"):mock.index("ValueType={new=")]
+    # A hunter change now drops the last motion holder. Delegate only the
+    # subsequent bank reload to the motion mock, retaining every FX guard.
+    resource = "local motionResource=sdk.create_resource\n" + resource.replace(
+        "function sdk.create_resource(k,path)",
+        'function sdk.create_resource(k,path)\n    if k=="via.motion.MotionBankResource" then return motionResource(k,path) end')
     return MODEL + "\nlocal nextid,scenario=5000,player_case\n" + checks + resource + read("wp10_cues")
 
 
 def cue_cases(lib, host, engine):
-    modes = ("ignite holstered z stowed_z restart ordinary empty reject no_pose switch tent paused "
-             "expiry claim late_claim foreign_user native missing_joint missing_cog bad_joint path slot "
+    modes = ("ignite holstered z stowed_z restart ordinary submit_error spiral_submit_error effect_callback_error empty reject no_pose switch tent paused "
+             "expiry claim manual_yield late_claim foreign_user native missing_joint missing_cog bad_joint path slot "
              "shrink foreign copy loading timeout fx_list fx_slot_set fx_slot_get fx_count "
              "dead_provider takeover model visible alien changed_arm muted arm_off model_off "
              "owns_audio owns_effect delayed late_bank hook_fail no_method stale_hook switch_hook "
+             "maintain_error audio_check_error audio_play_error "
              "shield_first glaive_first dead_clone stale_clone replaced_sound reacquire reset revoked toggle").split()
     test = cue_fixture()
     for mode in modes:
         case(lib, host, engine, 10, mode, test, BOOT)
-    print("PASS", runtime(lib).lua_implementation, len(modes), "IG audio and effects",
+    advancing = ("ignite", "z", "stowed_z", "expiry", "restart", "ordinary", "delayed", "late_bank", "switch")
+    for mode in advancing:
+        case(lib, host, engine, 10, mode, test, BOOT, cue_clock="advancing")
+    case(lib, host, engine, 10, "z", test, BOOT, cue_clock="rollback")
+    print("PASS", runtime(lib).lua_implementation, len(modes)+len(advancing)+1, "IG audio and effects",
           "packaged engine" if engine else "host bridge")
 
 
@@ -240,6 +293,17 @@ def driver_cases(lib, host, engine):
         before = 'enumVals["app.PlayerKey.PAD.ATTACK_SP_B"]=4' if mode == "layout" else ""
         case(lib, host, engine, 3 if mode == "long_sword" else 10, mode, read("driver_input"), BOOT, before)
         total += 1
+    for mode in ("cadence", "retail", "drawn", "rebound", "deferred", "interrupted"):
+        case(lib, host, engine, 10, mode, read("wp10_driver_lock"), BOOT)
+        total += 1
+    if engine:
+        # The original fixture immediately ends the attack after confirming payment.
+        finish = "    control.session=nil\nend\n"
+        assert DRAW_BASE.endswith(finish)
+        opening = DRAW_BASE.removesuffix(finish) + "end\n"
+        for mode in ("sword", "axe"):
+            case(lib, host, engine, 9, mode, opening + read("wp09_driver_lock"))
+            total += 1
     for timing in ("same", "late", "tap"):
         for mode in ("stowed empty dodge mouse pad guard carrier_timeout rejected key_changed key_off key_conflict "
                      "first_mouse first_pad first_dodge"
@@ -284,6 +348,10 @@ def handoff_cases(lib, host, engine):
             WB14_HOST.driver_input={shield=function()end}
             ok,err=pcall(sidecar)
             assert(not ok and tostring(err):find("WB14 L0 player mismatch",1,true))
+            WB14_HOST.arm_events={bind_cb=function()end}
+            WB14_HOST.PLAYER_BUILD="previous-build"
+            ok,err=pcall(sidecar)
+            assert(not ok and tostring(err):find("WB14 L0 player mismatch",1,true))
         """)
         print("PASS", rt.lua_implementation, "packaged engine rejects pre-handoff host")
     modes = ("foreign_claim legacy_claim foreign_mid_release transient_claim repeat_claim read_dies "
@@ -306,6 +374,37 @@ def handoff_cases(lib, host, engine):
     print("PASS", runtime(lib).lua_implementation, len(modes), "handoff cases", "packaged engine" if engine else "host bridge")
 
 
+def verify_update(donor, output, manifest):
+    """Replay the complete before/update/restore transaction in memory."""
+    from fontTools.ttLib import TTFont
+    update, = [name for name in manifest["packages"] if name.endswith("-HUD02-update.zip")]
+    targets = {player.MAIN, player.ENGINE, player_font.FONT}
+    assert set(manifest["before"]) == set(manifest["after"]) == targets
+    with zipfile.ZipFile(donor) as base, zipfile.ZipFile(output/update) as patch:
+        previous = {name: base.read(name) for name in targets}
+        current = previous.copy()
+        assert cb.hashes(current) == manifest["before"]
+        assert sorted(patch.namelist()) == sorted(targets)
+        current.update({name: patch.read(name) for name in targets})
+        assert cb.hashes(current) == manifest["after"]
+        assert all(manifest["after"][k] == manifest["files"][k] for k in targets)
+        assert all(previous[k] != current[k] for k in targets)
+        assert cb.sha(base.read("reframework/fonts/WB14UI-OFL.txt")) == manifest["files"]["reframework/fonts/WB14UI-OFL.txt"]
+        with TTFont(io.BytesIO(previous[player_font.FONT])) as old, TTFont(io.BytesIO(current[player_font.FONT])) as font:
+            cmap = font.getBestCmap()
+            required = set(range(32, 127)) | set(old.getBestCmap())
+            for key in (player.MAIN, player.ENGINE):
+                required.update(ord(c) for c in current[key].decode() if ord(c) >= 128)
+            assert required.issubset(cmap) and "fvar" not in font
+            for cp in required - {32}:
+                name = cmap[cp]
+                assert name != ".notdef" and font["glyf"][name].numberOfContours != 0, hex(cp)
+            print("PASS static UI font", len(cmap), "codepoints, complete glyph outlines and OFL")
+        current.update(previous)
+        assert cb.hashes(current) == manifest["before"]
+    print("PASS HUD02 in-memory update and restore, exact script pair and font")
+
+
 def integration(path, original):
     with tempfile.TemporaryDirectory() as folder:
         output = player.make(path, original, Path(folder))
@@ -326,6 +425,7 @@ def integration(path, original):
                 assert {n for n in names if n.endswith(".lua")} == {cb.MAIN, cb.CB}
                 assert all(cb.sha(archive.read(n)) == h for n, h in manifest["after"].items())
                 engine = archive.read(cb.CB).decode()
+        verify_update(path, output, manifest)
         print("PASS reproducible player and HUD02 update", manifest["packages"])
         loader_cases(lua54, player.host().decode(), engine)
         replay(lua54, player.host().decode(), engine)
@@ -333,6 +433,9 @@ def integration(path, original):
         cue_cases(lua54, player.host().decode(), engine)
         driver_cases(lua54, player.host().decode(), engine)
         handoff_cases(lua54, player.host().decode(), engine)
+        for mode in ("close_on_switch", "close_on_start", "cache_replaced", "reloads"):
+            case(lua54, player.host().decode(), engine, 10, mode, read("lifetime"), BOOT)
+        print("PASS packaged engine switch and start shutdown, foreign cache and 100 reloads")
         return manifest
 
 
@@ -340,7 +443,7 @@ def invalid_inputs():
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp)/"bad"
         for fn, size in ((player.inputs, 7), (player.inputs, 60568158), (player.inputs, 40141587),
-                         (player.original_files, 43368907), (player.catalog, 6208)):
+                         (player.original_files, 43403111), (player.catalog, 6208)):
             with file.open("wb") as stream:
                 stream.truncate(size)
             try:
@@ -353,7 +456,7 @@ def invalid_inputs():
 
 def mismatched_engines(lib):
     for owner in ("missing", "stale", "foreign", "incomplete", "before_handoff", "before_receipts",
-                  "before_input", "before_effects"):
+                  "before_input", "before_effects", "before_hotfix"):
         injected = """
             local ownedEngine={cfg={},boost={},alive=true,shutdown=function()shutdowns=shutdowns+1 end}
             shutdowns=0
@@ -362,6 +465,7 @@ def mismatched_engines(lib):
                 if player_case=="missing" then error("missing sidecar") end
                 ownedEngine.wb14=ownedEngine.wb14 or _G.WB14_HOST
                 if player_case~="before_effects" then ownedEngine.wb14_effect_bridge=ownedEngine.wb14.arm_events end
+                if player_case~="before_hotfix" then ownedEngine.player_build=ownedEngine.wb14.PLAYER_BUILD end
                 if player_case=="incomplete" then
                     ownedEngine.player_version=ownedEngine.wb14.VERSION
                     ownedEngine.driver115={key_confirm=function()return true end}
@@ -370,10 +474,10 @@ def mismatched_engines(lib):
                     local function no() return false end
                     ownedEngine.driver115={key_confirm=no,begin_draw=no,step_draw=no,cancel_draw=no,can_settle=no}
                     if player_case~="before_handoff" then ownedEngine.driver115.controller_changed=no end
-                    if player_case=="before_input" or player_case=="before_effects" then
+                    if player_case=="before_input" or player_case=="before_effects" or player_case=="before_hotfix" then
                         local d=ownedEngine.driver115
                         d.offer=no;d.cancel_receipt=no;d.owns_receipt=no
-                        if player_case=="before_effects" then d.can_queue=no;d.blocks_fallback=no end
+                        if player_case~="before_input" then d.can_queue=no;d.blocks_fallback=no end
                     end
                 end
                 return ownedEngine
@@ -385,6 +489,7 @@ def mismatched_engines(lib):
             assert(mod.weapon_host.stats.load_errors==1 and not mod.weapons[9].engine)
             local discarded=player_case=="stale" or player_case=="incomplete" or player_case=="before_handoff"
                 or player_case=="before_receipts" or player_case=="before_input" or player_case=="before_effects"
+                or player_case=="before_hotfix"
             assert(shutdowns==(discarded and 1 or 0))
             assert(ownedEngine.alive==not discarded and _G.WB14_HOST==nil)
             wpType=3;tick(3,.016)
@@ -401,7 +506,8 @@ def release_check(path, manifest, template):
     assert expected == BASELINE and len(files)==242 and set(scripts)=={cb.MAIN, cb.CB}
     assert not any("wp03" in n or "ls_boost" in n or "/ls_" in n for n in files)
     if manifest:
-        assert cb.hashes(scripts) == manifest["after"]
+        assert cb.hashes(scripts) == {n: manifest["after"][n] for n in scripts}
+        files[player_font.FONT] = player_font.build(files[player_font.FONT], scripts)
         assert all(cb.sha(data)==manifest["files"][name] for name,data in files.items())
     else:
         engine = scripts[cb.CB].decode()

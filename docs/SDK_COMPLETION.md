@@ -1,4 +1,18 @@
-# L0 SDK 2.0.0-rc.3 开发验收
+# L0 SDK 2.0.0-rc.5 开发验收
+
+rc.5 新增[通用武器接入、音画归属、资源回收与采样统计](L0_FOUNDATION.md)。继续执行 rc.4 的[兼容约定](../bench/CONTRACT.md#2x-兼容承诺)、[迁移演练](../tests/check_sdk_migration.py)和[接口检查](../tests/check_sdk_contract.py)。下文保留 rc.3 历史记录。rc.5 尚未单人实测。
+
+## rc.5 离线验收
+
+- `python -B tests/check_sdk_migration.py` 在临时副本验证直升、逐级升级、诊断模块、保留格式、写入冲突和正式版观察包构建。
+- `python -B tests/check_sdk_contract.py` 对照接口基准，检查真实回调样本与受信状态字段，并故意注入不兼容修改。
+- `python -B tests/check_weapon_sdk.py --example-only` 单独运行隔离样例。移除该参数执行玩家接口与异常恢复用例。附加 `--release <固定公开包>` 检查打包后盾斧的三条付费路线。
+- [玩家测试](../tests/check_player.py)验证虫棍的两条付费路线、音画异常、切换及双脚本配对。参照[恢复说明](PLAYER_SDK.md#异常与恢复)区分可以松键重试和必须停测的错误。
+- [底座测试](../tests/check_foundation.py)验证新武器的临时注册和资源冲突、显示折算、异常释放、反复切换与重载。有固定输入时追加 `--hud02 <zip> --ascendance <1.15 FMM>` 验证包含额外素材的临时包。
+- `python -B tests/check_sdk_diagnostics.py --benchmark` 对照两种模拟采样路径。实机复核要求见[单人验收清单](L0_FOUNDATION.md#单人验收清单)。
+- rc.5 独立构建，不能将 rc.3 的 P0 实机结果直接写成 rc.5 通过。恢复使用每轮自己的清单和备份。助手 1.0.1 只对应已发布的热修复版。
+
+## rc.3 交付记录
 
 本次在 [rc.2 的 ab95ebb](https://github.com/OranImp/Wilds-Bracer-WB14/commit/ab95ebb9c1ac019308fd9d3df4d4a6227d9749d1) 上接入 [#9 的引用与切换保护](P0_SAFETY.md)，并针对 [3abgtv 的 PR #8](https://github.com/OranImp/Wilds-Bracer-WB14/pull/8) 增加双刀诊断。**rc.3 是开发候选。** 玩家版完成了部分单人验收，[收刀 Z 的后续修复](L0_PLAYER.md#验收记录与剩余项目)仍待复测。两种只读 SDK 的构建结果未受这次修复影响。
 

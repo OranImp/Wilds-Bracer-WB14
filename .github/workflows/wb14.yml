@@ -27,9 +27,12 @@ jobs:
           python -B bench/selftest.py --l0
           python -B build.py --l0-sdk
           python -B build.py --l0-sdk --trace-entry
-      - name: Test native L0 and 1.15 observer without hosted Long Sword
+      - name: Test native L0 and 1.20 observer without hosted Long Sword
         run: |
           python -B tests/check_l0_sdk.py
+          python -B tests/check_sdk_migration.py
+          python -B tests/check_sdk_contract.py
+          python -B tests/check_foundation.py
           python -B tests/check_sdk_diagnostics.py
           python -B tests/check_cb07.py
           python -B tests/check_installer.py --catalog-only
@@ -43,6 +46,7 @@ jobs:
           python -B tests/check_sdk_readiness.py --release "$RUNNER_TEMP/base.zip"
           python -B tests/check_weapon_sdk.py --release "$RUNNER_TEMP/base.zip"
           python -B tests/check_player.py --release "$RUNNER_TEMP/base.zip"
+          python -B tests/check_standalone.py --release "$RUNNER_TEMP/base.zip" --scripts-only
       - name: Test Charge Blade and Insect Glaive compatibility only
         run: |
           python -B bench/selftest.py "$RUNNER_TEMP/base.zip" --l0

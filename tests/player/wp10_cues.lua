@@ -28,6 +28,7 @@ end
 if mode=="native" then ability._BoostGauntletEffectContainer=obj("native") end
 if mode=="claim" then assert(model.claim("wp10","other",true)) end
 if mode=="owns_audio" then p.bracer_audio=true end
+if mode=="manual_yield" then mod.cfg.yield_wp10=true end
 if mode=="owns_effect" then p.bracer_effect=true end
 if mode=="dead_provider" then last_slot=function() provider.dead=true end end
 if mode=="takeover" then last_slot=function() assert(model.claim("wp10","other",true)) end end
@@ -53,7 +54,12 @@ ba.request.gauntlet=mode~="arm_off"
 local late=mode=="delayed" or mode=="late_bank"
 if mode=="late_bank" then nativeMockEnabled=false end
 if not late then tick(64,.055) end
-local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio"
+local audio_failure=mode=="audio_check_error" or mode=="audio_play_error"
+local silent=mode=="muted" or mode=="arm_off" or mode=="claim" or mode=="owns_audio" or audio_failure or expect_unknown_audio
+if expect_unknown_audio then
+    assert(mod.stats.l0.mode=="unknown" and not ba.is_ready("gauntlet") and not ba.is_ready("hud"))
+    assert(#soundMock.loaded==1 and soundMock.loaded[1]=="sound/wwise/vanilla.sbnk" and #soundMock.plays==0)
+end
 if not silent and not late then assert(ba.is_ready("gauntlet"),ba.stats.error or "bank") end
 local bad=mode=="dead_clone" or mode=="stale_clone" or mode=="replaced_sound"
 if bad then
@@ -93,11 +99,68 @@ local function callback(who)
     if mode=="switch_hook" then switch(3) end
     assert(hook.post(17)==17)
 end
+-- The frame timestamp precedes entry confirmation. Real time can advance
+-- within a single update, unlike the default fixed-clock fixture.
+if cue_clock=="advancing" then
+    local frame,elapsed
+    os.clock=function()
+        if frame~=now then frame=now;elapsed=0 end
+        elapsed=elapsed+0.000001
+        return frame+elapsed
+    end
+elseif cue_clock=="rollback" then
+    local sync=mod.sync_bracer
+    function mod.sync_bracer(frame,snapshot)
+        local clock=os.clock
+        if s.serial==1 then os.clock=function()return frame-.001 end end
+        sync(frame,snapshot)
+        os.clock=clock
+    end
+end
+local request,requested=mod.weapon_sdk.request,{}
+mod.weapon_sdk.request=function(id,command,route,expires)
+    local ticket,why=request(id,command,route,expires)
+    if ticket then requested[route]=(requested[route] or 0)+1 end
+    return ticket,why
+end
 s.reserve=600
 idle(mode~="holstered" and mode~="stowed_z")
 if mode=="empty" then s.reserve=10 end
+local faults=0
+local function interrupted() faults=faults+1;error("presentation interrupted") end
+if mode=="maintain_error" then mod.glaive_fx.maintain=interrupted end
+if mode=="audio_check_error" then ba.is_ready=interrupted end
+if mode=="audio_play_error" then ba.trigger=interrupted end
 if mode=="reject" or mode=="no_pose" then layerObj.reject=true end
-local z=mode=="z" or mode=="stowed_z" or mode=="ordinary" or mode=="no_pose"
+local attempts=0
+if mode=="submit_error" or mode=="spiral_submit_error" then
+    local play=mod.motion_player.play
+    mod.motion_player.play=function(spec)
+        attempts=attempts+1
+        if attempts==1 then error("fixture submit fault") end
+        return play(spec)
+    end
+end
+local function submission_fault(key)
+    keyState[key]=true;tick(6,.016)
+    local stats=mod.stats.weapon_sdk
+    assert(attempts==1 and stats.last_error.stage=="submit" and not stats.pending)
+    assert(stats.paid==0 and s.serial==0 and s.reserve==600 and cues.starts==0)
+    idle(true)
+    press(key)
+    assert(attempts==2 and stats.paid==1 and s.reserve==400 and s.serial==1)
+end
+if mode=="submit_error" then submission_fault(71);return end
+if mode=="effect_callback_error" then
+    p.on_boost_start=function() error("presentation callback") end
+    press(71)
+    local stats=mod.stats.weapon_sdk
+    assert(stats.last_error.paid and stats.last_error.stage=="after_payment")
+    assert(stats.paid==1 and not stats.pending and s.serial==1 and s.reserve==400)
+    assert(s.phase=="active" and s.remaining>23 and not mod.stats.player.blocked)
+    return
+end
+local z=mode=="spiral_submit_error" or mode=="z" or mode=="stowed_z" or mode=="ordinary" or mode=="no_pose"
 if z then
     local prior=hunterObj.call
     function hunterObj:call(k,...)
@@ -111,6 +174,7 @@ if z then
         end
         return prior(self,k,...)
     end
+    if mode=="spiral_submit_error" then submission_fault(90);return end
     keyState[90]=true;tick(1,.016)
     assert(s.serial==0 and cues.starts==0 and #soundMock.plays==0)
     weaponDrawn=true;keyState[90]=false;tick(9,.016)
@@ -120,14 +184,26 @@ if mode=="empty" or mode=="reject" or mode=="no_pose" then
     return
 end
 assert(s.serial==1 and cues.starts==1 and s.reserve==400,mode.."/"..s.serial.."/"..cues.starts)
-assert(mod.stats.weapon_sdk.paid==1)
+assert(mod.stats.weapon_sdk.paid==1 and requested[z and "spiral" or "gesture"]==1)
+if cue_clock=="rollback" then
+    assert(cues.opens==0 and #soundMock.plays==0 and fx.requests==0 and not fx.serial)
+    tick(8,.016)
+    assert(cues.opens==0 and #soundMock.plays==0 and s.serial==1 and mod.stats.errors==0)
+    return
+end
 if not silent and not late and not bad then
     assert(cues.opens==1 and #soundMock.plays==2,ba.stats.error or tostring(cues.opens))
     arm_audio(1,false)
 else assert(#soundMock.plays==0 and unsafe==0) end
-if mode=="hook_fail" or mode=="no_method" then
+if mode=="maintain_error" or audio_failure then
+    local report=mod.stats.bracer
+    assert(faults==1 and report.degraded and not mod.stats.player.blocked)
+    if audio_failure then assert(cues.audio_error and report.audio_owner=="off" and report.effect_owner=="shared")
+    else assert(cues.visual_error and report.effect_owner=="off" and report.audio_owner=="shared") end
+end
+if mode=="hook_fail" or mode=="no_method" or mode=="maintain_error" then
     assert(cues.visual_error and not hooks["app.cHunterEffect::update"] and fx.requests==0)
-elseif mode=="claim" or mode=="model_off" or mode=="owns_effect" then
+elseif mode=="manual_yield" or mode=="claim" or mode=="model_off" or mode=="owns_effect" then
     assert(count==0 and fx.requests==0 and not cues.visual_error)
 else
     if mode=="glaive_first" then bind() end
@@ -153,6 +229,7 @@ else
     elseif mode=="fx_count" then assert(fx.state=="fault" and plays==2)
     else
         assert(fx.state=="playing" and plays==2 and fx.plays==1 and fx.bursts==1,fx.error or fx.state)
+        if expect_wb14_blue then assert(fx.preset=="sparks" and fx.tint_001=="blue" and fx.tint_020=="blue") end
         assert(fx.mount=="forearm" and fx.gesture==not z)
         if mode=="visible" then assert(sets==0) end
         if mode=="model" then assert(ms.writes==2) end

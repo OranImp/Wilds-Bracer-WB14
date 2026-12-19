@@ -5,12 +5,14 @@ do
     local api=mod.weapon_sdk
     function mod.play_glaive(spec,options)
         local stage=spec.stage
+        -- The native descending slash and our spiral share cHoldAttackSuper.
+        -- Neither a free re-entry nor a paid request can replace a live clip.
+        if stage=="spiral" and mod.weapons[10].driver_busy() then return false end
         local driver=stage=="spiral" and (options.manual or not options.already_active)
         if stage~="gesture" and not driver then return mod.motion_player.play(spec) end
         local p=mod.active_plugin
         if not p or p~=mod.weapons[10] or not spec.confirm_pose then return false end
-        local edge=api.intent(p.id,stage=="gesture",driver)
-        local receipt=api.offer(edge,stage)
+        local receipt=api.request(p.id,{boost_pressed=stage=="gesture",driver_pressed=driver},stage)
         if not receipt then return false end
         local entered,finished=spec.on_entered,spec.on_finished
         spec.wb14_receipt=receipt
@@ -26,8 +28,11 @@ do
             if finished then finished(reason) end
         end
         local ok,accepted=pcall(mod.motion_player.play,spec)
-        if not ok or not accepted then api.cancel(receipt) end
-        if not ok then error(accepted) end
+        if not ok then
+            if api.submit_failed(receipt) then return false end
+            error(accepted)
+        end
+        if not accepted then api.cancel(receipt) end
         return accepted
     end
     function mod.glaive_owns_receipt(receipt,route)

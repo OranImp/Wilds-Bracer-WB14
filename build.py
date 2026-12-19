@@ -28,8 +28,15 @@ FONTS_DIR = ASSETS_DIR / "fonts"
 NATIVE_SHARED_DIR = ASSETS_DIR / "native_shared"
 
 VERSION = "1.2.2"
-L0_VERSION = "2.0.0-rc.3"
-OBSERVER_MIGRATIONS = ("2.0.0-alpha.2", "2.0.0-rc.2")
+L0_VERSION = "2.0.0-rc.5"
+# A new target must opt in. A newer release must never migrate backwards.
+_OBSERVER_SOURCES = ("2.0.0-alpha.2", "2.0.0-rc.2", "2.0.0-rc.3")
+OBSERVER_MIGRATIONS = {
+    "2.0.0-rc.4": _OBSERVER_SOURCES,
+    "2.0.0-rc.5": (*_OBSERVER_SOURCES, "2.0.0-rc.4"),
+    "2.0.0": (*_OBSERVER_SOURCES, "2.0.0-rc.4", "2.0.0-rc.5"),
+}[L0_VERSION]
+DIAGNOSTIC_MANIFESTS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0")
 # Only the original three modules use the 1.x SDK and the old package builder.
 SDK_VERSION = "1.0.0"
 L0_SDK_VERSION = L0_VERSION
@@ -387,7 +394,7 @@ def build_l0(out: Path, *, trace_entry: bool = False) -> Path:
     modules = (
         "core/native.lua", "core/hotkey.lua", "core/config.lua", "core/player.lua",
         "core/command_result.lua", "core/input.lua", "ui/locales.lua",
-        "native2/host.lua", "../tools/wp03_ascendance_115.lua",
+        "native2/host.lua", "../tools/wp03_ascendance_120.lua",
         "native2/ability.lua", "native2/gauntlet_animation.lua",
         "native2/boost.lua", "native2/diagnostics.lua", "native2/sdk.lua",
     )
@@ -432,8 +439,9 @@ def main():
     ap.add_argument("--l0", "--l0-sdk", action="store_true", help="Build the L0 observation SDK only")
     ap.add_argument("--trace-entry", action="store_true", help="Separate developer SDK with an optional read-only entry counter")
     ap.add_argument("--l0-player", type=Path, metavar="ZIP", help="Build from pinned HUD02 or public v1.2.2-test resources")
-    ap.add_argument("--hud-template", type=Path, help="Unmodified wp00_eua.user.3 (required with public resources)")
-    ap.add_argument("--ascendance", type=Path, metavar="FMM", help="Also compare all 32 original 1.15 files against the supplied archive")
+    ap.add_argument("--standalone", action="store_true", help="Include WB14 shared resources and make 1.20 optional")
+    ap.add_argument("--hud-template", type=Path, help="Retail wp00_eua.user.3 or verified WB14 hud.user.3 for standalone")
+    ap.add_argument("--ascendance", type=Path, metavar="FMM", help="Verify the full local 1.20 FMM and derive standalone model, GUI and sound assets without caches")
     ap.add_argument("--weapon", help="Build standalone package for a specific weapon key (e.g. wp10)")
     ap.add_argument("--all", action="store_true", help="Build unified All-Weapons bundle")
     args = ap.parse_args()
@@ -443,13 +451,13 @@ def main():
         if args.l0 or args.weapon or args.all:
             ap.error("--l0-player is a separate target")
         from tools import build_player
-        folder = build_player.make(args.l0_player, args.ascendance, template=args.hud_template)
+        folder = build_player.make(args.l0_player, args.ascendance, template=args.hud_template, standalone=args.standalone)
         print(f"BUILT {folder}")
         for p in sorted(folder.glob("*.zip")):
             print(f"{p.name} sha256={sha256(p.read_bytes())}")
         return
-    if args.ascendance or args.hud_template:
-        ap.error("--ascendance and --hud-template require --l0-player")
+    if args.ascendance or args.hud_template or args.standalone:
+        ap.error("--ascendance, --hud-template and --standalone require --l0-player")
     if args.l0:
         if args.weapon or args.all:
             ap.error("--l0 is a standalone target")

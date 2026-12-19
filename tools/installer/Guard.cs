@@ -47,6 +47,7 @@ namespace WB14.Setup
                             !part.EndsWith(" ") &&
                             !Regex.IsMatch(part, @"(?i)^(con|prn|aux|nul|com\d|lpt\d)(\.|$)"),
                         "目录包含不安全的路径段。");
+            Require(path.Length < 260, "路径过长，请使用较短的本机目录。");
             var full = Path.GetFullPath(path).TrimEnd('\\');
             Require(full.Length > 3 && new DriveInfo(Path.GetPathRoot(full)).DriveType != DriveType.Network,
                     "请选择本机目录，不能使用磁盘根目录或网络盘。");
@@ -64,7 +65,9 @@ namespace WB14.Setup
         internal static string Under(string root, string relative)
         {
             Relative(relative);
-            string file = Path.GetFullPath(Path.Combine(root, relative.Replace('/', '\\')));
+            string candidate = Path.Combine(root, relative.Replace('/', '\\'));
+            Require(candidate.Length < 260, "路径过长，请使用较短的本机目录。");
+            string file = Path.GetFullPath(candidate);
             Require(file.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase), "目标越界。");
             return file;
         }

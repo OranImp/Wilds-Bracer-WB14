@@ -1,5 +1,5 @@
 {
-  "sdk": "2.0.0-rc.3",
+  "sdk": "2.0.0-rc.5",
   "adapters": [
     {
       "id": "wp09",
@@ -23,7 +23,10 @@
       "hud": "GUI025000",
       "bracer_animation": "prefer_weapon",
       "routes": {"gesture": "boost", "spiral": "driver"},
-      "resources": {"motion": [9600], "sound": [], "effect": []},
+      "resources": {"motion": [9600], "sound": [], "effect": [
+          "natives/stm/art/vfx/effecteditor/player/pl_cm/pl_gauntlet/11_pl_gauntlet_001",
+          "natives/stm/art/vfx/effecteditor/player/pl_cm/pl_gauntlet/11_pl_gauntlet_020"
+        ]},
       "evidence": [{"bank": 9600, "motion": 8}, {"bank": 9600, "motion": 24}]
     }
   ]

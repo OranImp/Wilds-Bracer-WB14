@@ -7,8 +7,9 @@ from pathlib import Path
 
 # The file format belongs to the observed SDK release. Require a schema review
 # before accepting a newer version, even if that checkout can build it.
-FORMAT = "2.0.0-rc.3"
-SUPPORTED = ("2.0.0-rc.2", FORMAT)
+FORMAT = "2.0.0-rc.5"
+DIAGNOSTIC_FORMATS = ("2.0.0-rc.3", "2.0.0-rc.4", "2.0.0-rc.5", "2.0.0")
+SUPPORTED = ("2.0.0-rc.2", *DIAGNOSTIC_FORMATS)
 STATES = {"no_status", "unavailable", "read_failed", "incomplete", "disabled", "unbound"}
 BLOCKED = {"paused", "tent", "menu", "disabled", "no_player", "unbound", "weapon_clear"}
 TRANSITIONS = {"idle", "activated", "active", "ended", "attached", "uncertain", "restarted"}
@@ -80,7 +81,7 @@ def event(raw, frame, mode):
 
 
 def diagnostics(data, name, row, phase, include_events):
-    if data["version"] != FORMAT:
+    if data["version"] not in DIAGNOSTIC_FORMATS:
         return None
     view = table(table(data.get("diagnostics")).get(name))
     frame = view.get("frame_index")
@@ -95,6 +96,36 @@ def diagnostics(data, name, row, phase, include_events):
     elif row["state"] not in ("unavailable", "no_status") or row["state"] != phase:
         return None
     return trace_summary(view, row, name, include_events)
+
+
+def interval_coverage(view, mode, frame):
+    raw = table(view.get("coverage"))
+    first, count, gaps = (raw.get(k) for k in ("first_frame", "samples", "pose_gaps"))
+    if (not all(integer(n) for n in (first, count, gaps)) or first < 1 or count < 1
+            or first+count-1 != frame or gaps >= count or view["edge_count"] > count):
+        return None
+    keys = ("entry_samples", "entry_calls", "same_signature", "multiple_calls")
+    result = {"first_frame": first, "samples": count, "pose_gaps": gaps}
+    if not any(k in raw for k in keys):
+        return result
+    if mode != "hook" or not all(integer(raw.get(k)) for k in keys):
+        return None
+    samples, calls, same, multi = (raw[k] for k in keys)
+    if (not 1 <= samples <= count-1-gaps or same+multi > samples or same+2*multi > calls
+            or (not multi and calls > samples)):
+        return None
+    result.update({k: raw[k] for k in keys})
+    return result
+
+
+def perf_summary(data):
+    raw = table(data.get("observer_perf"))
+    count, errors = raw.get("samples"), raw.get("clock_errors")
+    total, peak = raw.get("total_ms"), raw.get("max_ms")
+    if (not integer(count) or count < 1 or not integer(errors)
+            or not number(total) or not number(peak) or peak > total or total/count > peak+1e-6):
+        return None
+    return {"samples": count, "clock_errors": errors, "mean_ms": total/count, "max_ms": peak}
 
 
 def trace_summary(view, row, name, include_events):
@@ -130,6 +161,16 @@ def trace_summary(view, row, name, include_events):
             return None
         rows.append(e)
     summary["retained"] = len(rows)
+    summary["omitted"] = view["edge_count"]-len(rows)
+    totals = {}
+    for e in rows:
+        totals[e["result"]] = totals.get(e["result"], 0) + 1
+    summary["retained_results"] = totals
+    if "coverage" in view:
+        coverage = interval_coverage(view, mode, frame)
+        if coverage is None:
+            return None
+        summary["coverage"] = coverage
     if name == "wp02":
         dodges = [e for e in rows if e["dodge"]]
         paired = [e["before"] for e in dodges if "before" in e]
@@ -147,28 +188,34 @@ def trace_summary(view, row, name, include_events):
 def summarize(data, *, include_events=False, last=False):
     """Only co-report a request if *this* sample and the history agree."""
     if not isinstance(data, dict) or data.get("version") not in SUPPORTED:
-        raise ValueError("Expected an L0 observer status from " + FORMAT)
+        raise ValueError("Expected an L0 observer status from " + ", ".join(SUPPORTED))
     if (not all(isinstance(data.get(k), dict) for k in ("player", "native2", "boost"))
             or not integer(data["native2"].get("samples")) or not integer(data["boost"].get("requests"))
             or not integer(data["boost"].get("submitted"))):
         raise ValueError("Expected the observer status, not a player or configuration file")
+    perf = perf_summary(data)
     if last:
         view = table(data.get("last_diagnostic"))
         name, ability = view.get("weapon"), view.get("ability_state")
-        if (data["version"] != FORMAT or view.get("closed") is not True or not isinstance(name, str)
+        if (data["version"] not in DIAGNOSTIC_FORMATS or view.get("closed") is not True or not isinstance(name, str)
                 or not re.fullmatch(r"wp(?:0[0-9]|1[0-3])", name) or name in ("wp03", "wp09", "wp10")
                 or ability not in ("observed", "unavailable", "no_status")):
             raise ValueError("No closed diagnostic interval")
         diag = trace_summary(view, view, name, include_events)
         if not diag or not diag["retained"]:
             raise ValueError("Invalid closed diagnostic interval")
-        return {"weapon": name, "ability": ability, "interval": "closed", "diagnostic": diag}
+        out = {"weapon": name, "ability": ability, "interval": "closed", "diagnostic": diag}
+        if perf:
+            out["session_perf"] = perf
+        return out
     row = table(data["native2"].get("latest"))
     boost = data["boost"]
     active = data["player"].get("active_wp")
     name = f"wp{int(active):02d}" if integer(active) and active < 14 else None
     out = {"weapon": name, "ability": "unknown", "observation": "no_sample",
            "gauge": None, "serial": None, "request": None, "frame": None}
+    if perf:
+        out["session_perf"] = perf
     if data.get("ready") is not True:
         out["observation"] = "not_ready"
         return out
@@ -222,6 +269,8 @@ def compare(first, second):
     changes = {k: [a.get(k), b.get(k)] for k in keys if a.get(k) != b.get(k)}
     if first["ability"] != second["ability"]:
         changes["ability"] = [first["ability"], second["ability"]]
+    if "session_perf" in first and "session_perf" in second:
+        changes["mean_ms_delta"] = second["session_perf"]["mean_ms"] - first["session_perf"]["mean_ms"]
     return {"first": first, "second": second, "changes": changes}
 
 

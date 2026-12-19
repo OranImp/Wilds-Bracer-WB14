@@ -42,8 +42,10 @@ do
         mod.weapons[p.wp_type]=p
         if p.install then
             local ok,err=pcall(p.install,mod)
-            p._installed=ok and not p.load_failed
-            if not ok then mod.fail("install."..p.id,err) end
+            p._installed=ok and err~=false and not p.load_failed
+            if not p._installed and not p.load_failed then
+                mod.fail("install."..p.id,ok and "installation refused" or err)
+            end
         end
     end
     local function matches(h)
@@ -95,17 +97,26 @@ do
         return act,cat,idx,name:match("([^.]+)$") or name
     end
 
+    -- Legacy callbacks return nothing on success. An explicit refusal and
+    -- an exception both prevent handing resources to a successor.
+    local resources={releases=0,failures=0}
+    mod.stats.resources=resources
     local function cleanup(label,fn,...)
-        local ok,err=pcall(fn,...)
-        if not ok then
-            stats.blocked=stats.blocked or label
-            mod.fail(label,err)
-        end
+        local ok,result=pcall(fn,...)
+        if ok and result~=false then return true end
+        resources.failures=resources.failures+1
+        resources.last_failure={stage=label,weapon=stats.active_wp,generation=stats.generation,
+            reason=ok and "refused" or "exception"}
+        stats.blocked=stats.blocked or label
+        stats.recovery="reload"
+        mod.fail(label,ok and "cleanup refused" or result)
+        return false
     end
+    mod.cleanup_player=cleanup
     local function invalidate_commands(prev)
         stats.generation=stats.generation+1
-        mod.weapon_sdk.invalidate()
-        mod.command_result.invalidate()
+        cleanup("receipt.invalidate",mod.weapon_sdk.invalidate)
+        cleanup("command.invalidate",mod.command_result.invalidate)
         cleanup("damage.release",mod.damage.release)
         cleanup("input.clear",mod.input.clear)
         mod.input.last_action_addr=nil;mod.input.last_action_short=nil
@@ -120,17 +131,22 @@ do
         invalidate_commands(prev)
         -- Retire commands before a hosted stop can call back into the game.
         if keep~=nil then cleanup("boost.leave",mod.boost.leave,prev,keep) end
-        cleanup("fx.stop",mod.bracer_fx.stop)
-        cleanup("glaive.stop",mod.glaive_cues.release)
+        cleanup("fx.stop",mod.bracer_fx.release)
+        cleanup("cues.stop",mod.bracer_cues.release,prev)
         cleanup("arm.release",mod.release_bracer)
         if prev then
             if prev.on_teardown then cleanup("leave."..prev.id,prev.on_teardown,mod,reason) end
             cleanup("detach."..prev.id,mod.motion_banks.detach_owner,prev.id)
         end
         mod.active_plugin=nil
+        mod.bracer_report(0,nil)
         cleanup("boost.clear",mod.boost.on_weapon_clear,reason)
         cleanup("hud.clear",mod.native_hud.on_weapon_switch)
         cleanup("audio.clear",mod.boost_audio.on_weapon_switch)
+        resources.releases=resources.releases+1
+        resources.last_release={weapon=stats.active_wp,generation=stats.generation,
+            reason=reason,complete=not stats.blocked}
+        mod.status_dirty=true
         stats.active_wp=-1;stats.active_name="None"
         if stats.blocked then
             -- A failed rollback can leave native resources in an unknown state.
@@ -141,6 +157,7 @@ do
             if mod.weapon_host then cleanup("host.shutdown",mod.weapon_host.shutdown_all) end
         end
         stats.leaving=false
+        if stats.close_requested then mod.shutdown() end
     end
     local function suspend(h,reason)
         local c=mod.cache
@@ -148,7 +165,7 @@ do
         if mod.active_plugin or (c.hunter and not keep) then
             mod.teardown_active(reason,keep)
         end
-        mod.cache=not stats.blocked and keep and {hunter=h} or {}
+        mod.cache=not stats.blocked and not stats.closing and keep and {hunter=h} or {}
         return false
     end
     -- The old plugin can synchronously change equipment or lose control.
@@ -158,11 +175,15 @@ do
             and same(pm:call("getMasterPlayer"),p) and same(p:call("get_Character"),h)
             and h:call("get_IsMaster")==true
     end
+    local function requires_motion(wp)
+        local p=mod.weapons[wp]
+        return p and p.bracer and p.bracer.dev~=nil
+    end
     local function confirm(pm,p,h,wp,handling,go,ctrl,motion,layer)
-        if not master(pm,p,h) or h:call("get_IsUserControl")~=true
+        if stats.closing or stats.close_requested or not master(pm,p,h) or h:call("get_IsUserControl")~=true
             or not same(p:call("get_Object"),go) or go:call("get_Valid")~=true
             or not same(h:call("get_BaseActionController"),ctrl) then return false end
-        if wp==10 then
+        if requires_motion(wp) then
             local typ=sdk.typeof("via.motion.Motion")
             if not typ or not same(go:call("getComponent(System.Type)",typ),motion)
                 or not same(motion:call("get_GameObject"),go)
@@ -174,7 +195,7 @@ do
         stats.aborts=(stats.aborts or 0)+1
         stats.last_abort=reason
         if mod.active_plugin then mod.teardown_active(reason) end
-        if stats.blocked then return false end
+        if stats.blocked or stats.closing then return false end
         if master(pm,p,h) then mod.cache={hunter=h}
         else mod.boost.leave(nil,false);mod.cache={} end
         return false
@@ -188,6 +209,7 @@ do
             cleanup("controller."..plugin.id,plugin.on_controller_change)
         end
         stats.leaving=false
+        if stats.close_requested then mod.shutdown();return false end
         if stats.blocked then
             mod.teardown_active("controller_failed",false)
             return false
@@ -210,7 +232,7 @@ do
             or not live(ctrl) then return suspend(h,"loading") end
         local plugin=mod.weapons[wp]
         local motion,layer,weapon
-        if wp==10 then
+        if requires_motion(wp) then
             local typ=sdk.typeof("via.motion.Motion")
             motion=typ and go:call("getComponent(System.Type)",typ)
             if not live(motion) or not same(motion:call("get_GameObject"),go) then return suspend(h,"motion") end
@@ -228,7 +250,7 @@ do
         if stats.suspended_wp==wp and keep then return false end
         local changed=not keep or c.wp_type~=wp or not same(c.handling,handling) or not same(c.go,go)
             or not same(c.player,p) or not same(c.pm,pm)
-            or (wp==10 and (not same(c.motion,motion) or not same(c.layer,layer)))
+            or (requires_motion(wp) and (not same(c.motion,motion) or not same(c.layer,layer)))
         if changed then
             mod.teardown_active("weapon_change",keep)
             if stats.blocked then return false end
@@ -251,7 +273,8 @@ do
                     stats.starting=true
                     local ok,err=pcall(plugin.on_activate,mod)
                     stats.starting=false
-                    if not ok or err==false then
+                    if stats.close_requested then mod.shutdown();return false end
+                    if not ok or err==false or stats.blocked then
                         mod.fail("activate."..plugin.id,ok and "activation rejected" or err)
                         abort(pm,p,h,"activation_failed")
                         -- A complete rollback permits a verified different
@@ -273,7 +296,7 @@ do
         return mod.active_plugin~=nil
     end
     function mod.sync_player()
-        if stats.blocked or stats.leaving or stats.syncing then return false end
+        if stats.blocked or stats.leaving or stats.syncing or stats.closing then return false end
         if not sdk.is_managed_object then
             if mod.active_plugin or mod.cache.hunter or mod.boost.carry~=nil then
                 mod.teardown_active("no_validity_check",false)

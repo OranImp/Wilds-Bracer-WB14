@@ -18,13 +18,15 @@ else:
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT / "tools/installer"
-VERSION = "2.0.0-rc.3-hotfix.1"
-MANIFEST = "manifest-hotfix.1.json"
-NAME = "WB14-Setup-" + VERSION + "-win-x64"
+VERSION = "2.0.0-rc.6-hotfix.9"
+MANIFEST = "manifest.json"
+SETUP_VERSION = "1.1.0"
+NAME = "WB14-Setup-" + SETUP_VERSION + "-win-x64"
+OPTIONAL_ASC = "724b1a5ebf1cf8c2693ce9714f461f51f260a990374fd816a2435514ffd277f9"
 PLAYER = "WB14-L0-" + VERSION + ".zip"
-PLAYER_SHA = "20b9996da1cdbcfaf64d58f8d395199ac337181b794ba98d53cf8d3405add9a0"
-MANIFEST_SHA = "ae33ba04f0d2f9a8365f21ba56dec0c942ffe862e7c2e5e2a311a50c6f23bafd"
-ASC_INDEX = "7aedef6ff397ffdce44e18f7a013b44192c8474b2f3b12ce9454be7ac84c86cf"
+PLAYER_SHA = "e4d21ed9e34661317836ea9bbd1bfd4663405c61f577084c519455a0b29f178e"
+MANIFEST_SHA = "2313ee81b10c1c251ff6b7f09cbccbc4219e1061cb5151150ac8f30ef55e1e33"
+ASC_INDEX = "b8efe8a09daaf03c38f3d5624eb84742dbe40c07e3ad3e12715e19d1fcc1dec0"
 REF_TABLE = "2cb733587b5a876241b11bc0d4ee9021052862563bf0fa3d0987f018780dd2b2"
 
 
@@ -49,18 +51,21 @@ def framework_table():
 
 
 def inputs(player, manifest):
-    require(player.stat().st_size == 12452067 and sha(player.read_bytes()) == PLAYER_SHA,
-            "Expected the verified WB14 L0 rc.3 hotfix.1 player ZIP")
+    require(player.stat().st_size == 19376311 and sha(player.read_bytes()) == PLAYER_SHA,
+            "Expected the verified WB14 L0 standalone " + VERSION + " player ZIP")
     meta = manifest.read_bytes()
     require(sha(meta) == MANIFEST_SHA, "Expected original "+MANIFEST)
     m = json.loads(meta)
     require(m["packages"][PLAYER] == PLAYER_SHA and m["player_build"] == VERSION, "Player mismatch")
+    require(m.get("standalone") is True and m.get("optional_ascendance") == OPTIONAL_ASC
+            and "required_ascendance" not in m and len(set(m["shared_resources"])) == 36
+            and set(m["shared_resources"]) <= m["files"].keys(), "Expected standalone resources")
     with zipfile.ZipFile(player) as z:
-        require(z.namelist() == sorted(m["files"]) and len(z.namelist()) == 246, "File set mismatch")
+        require(z.namelist() == sorted(m["files"]) and len(z.namelist()) == 282, "File set mismatch")
         for n in z.namelist():
             require(sha(z.read(n)) == m["files"][n], "Digest mismatch: " + n)
-    asc = (HERE/"ascendance-1.15.sha256").read_bytes().replace(b"\r\n", b"\n")
-    require(sha(asc) == ASC_INDEX, "Unexpected 1.15 checksum list")
+    asc = (HERE/"ascendance-1.20.sha256").read_bytes().replace(b"\r\n", b"\n")
+    require(sha(asc) == ASC_INDEX, "Unexpected 1.20 checksum list")
     return asc
 
 

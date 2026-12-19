@@ -17,6 +17,7 @@ assert(_G.WB14_HOST==old_host and package.path==after_path and not package.prelo
 assert(not package.loaded["wb14.wp03_engine"])
 if player_case=="cancel" then
     assert(load_calls==0 and mod.startup.phase=="cancelled" and not package.loaded[key])
+    assert(not _G.WildsBracer_All)
     return
 end
 assert(mod.stats.ready and mod.weapons[9])

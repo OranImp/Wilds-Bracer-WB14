@@ -39,7 +39,7 @@ local function roll(delayed)
     if which==3 then
         assert(mod.active_plugin.external_hud and not mod.native_hud.instance)
         assert(not mod.boost.current() and not mod.boost.is_active() and layerReads==0)
-        assert(not mod.active_plugin.engine and mod.stats.bracer.profile=="Ascendance-1.15")
+        assert(not mod.active_plugin.engine and mod.stats.bracer.profile=="Ascendance-1.20")
         assert(mod.stats.bracer_model.writes==0 and mod.stats.bracer_fx.requests==0)
     end
 end

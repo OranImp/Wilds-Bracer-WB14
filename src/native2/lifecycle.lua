@@ -16,7 +16,7 @@ do
     end
     local function draw()
         local zh=mod.cfg.language=="zh"
-        imgui.text(zh and "原生增幅只读，太刀保持 1.15 原生输入" or "Read only. Long Sword retains native 1.15 controls.")
+        imgui.text(zh and "原生增幅只读，太刀保持 1.20 原生输入" or "Read only. Long Sword retains native 1.20 controls.")
         if imgui.button(zh and "English" or "中文") then
             mod.cfg.language=zh and "en" or "zh"
             mod.save_config()
@@ -49,8 +49,11 @@ do
         mod.save_status()
         if _G[mod.GLOBAL_KEY]==mod then _G[mod.GLOBAL_KEY]=nil end
     end
-    local function sample()
-        local now=os.clock()
+    -- Cumulative observation cost only. Do not include status serialization
+    -- or infer game frame rate from Lua's process clock.
+    local perf={samples=0,total_ms=0,max_ms=0,clock_errors=0}
+    mod.stats.observer_perf=perf
+    local function sample(now)
         mod.frame.begin(now)
         if not mod.sync_player() then mod.boost.invalidate("no_player");return end
         mod.boost.observe_pause()
@@ -67,7 +70,14 @@ do
         for _,key in ipairs(standalone_keys) do
             if _G[key] then mod.shutdown();return end
         end
-        local ok,err=pcall(sample)
+        local now=os.clock()
+        local ok,err=pcall(sample,now)
+        local ms=(os.clock()-now)*1000
+        if mod.valid(ms) and ms>=0 then
+            perf.samples=perf.samples+1
+            perf.total_ms=perf.total_ms+ms
+            perf.max_ms=math.max(perf.max_ms,ms)
+        else perf.clock_errors=perf.clock_errors+1 end
         if not ok then
             mod.teardown_active("sample_failed")
             mod.cache={}

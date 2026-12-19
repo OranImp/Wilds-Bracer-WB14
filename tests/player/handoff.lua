@@ -211,7 +211,9 @@ elseif mode=="cycle" then
     assert(valid and mod.stats.errors==0 and stale==0)
 elseif mode=="unknown_bridge" then
     s.reserve=197.125
-    wpType=12;mod.sync_player()
+    wpType=0
+    while mod.weapons[wpType] do wpType=wpType+1 end
+    mod.sync_player()
     local first=b.carry
     local unknown=mod.active_plugin==nil and not nh.instance
     wpType=3;mod.sync_player()

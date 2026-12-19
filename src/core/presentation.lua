@@ -90,6 +90,7 @@ do
         snap.visible=visible
         snap.in_tent=in_tent
         snap.weapon_id=plug and plug.id or nil
+        if mod.bracer_profiles then snap.generation=mod.stats.player.generation end
         snap.hosted=plug and plug.hosted==true or false
         snap.hunter=hunter
         snap.go=go

@@ -9,6 +9,10 @@ do
         local function state(v)
             st.state=v;mod.status_dirty=true
         end
+        function p.driver_busy()
+            local mp=mod.motion_player
+            return pending~=nil or mp.pending~=nil or mp.active~=nil
+        end
         function p.cancel_draw(reason)
             if not pending then return end
             pending=nil;st.cancelled=st.cancelled+1;state(reason)
@@ -56,7 +60,7 @@ do
                 and competing(mod.input) then
                 state("interrupted");return true
             end
-            if not p.ready or mod.motion_player.pending or mod.motion_player.active
+            if not p.ready or p.driver_busy()
                 or not mod.input_weapon_is_current(mod.cache.hunter)
                 or ((manual or not mod.boost.is_active()) and not mod.boost.can_activate()) then
                 state("unavailable");return true

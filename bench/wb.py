@@ -117,7 +117,7 @@ def migrate(build, key, dry_run):
     source, target = data.get("sdk"), build.L0_SDK_VERSION
     require(source in (*build.OBSERVER_MIGRATIONS,target),
             "Only "+" or ".join(build.OBSERVER_MIGRATIONS)+" manifests can be migrated")
-    require(source==target or "diagnostics" not in data, "Legacy manifests cannot request diagnostics")
+    require(source in build.DIAGNOSTIC_MANIFESTS or "diagnostics" not in data, "Legacy manifests cannot request diagnostics")
     updated = {**data, "sdk":target}
     build.observer_module(path, updated)
     if source==target:
@@ -165,6 +165,8 @@ def inspect_slots(build, key=None):
     sys.path.insert(0, str(build.WB14_ROOT))
     from tools import player_registry
     adapters = player_registry.load(build.L0_SDK_VERSION,build.WB14_ROOT)
+    player_registry.validate_bindings(adapters, build.WB14_ROOT)
+    missing = player_registry.extra_assets(build.WB14_ROOT, (), inspect=True)
     observers = build.l0_observers()
     with (build.WB14_ROOT/"docs/registry/weapons.csv").open(encoding="utf-8-sig",newline="") as file:
         slots = list(csv.DictReader(file))
@@ -174,11 +176,13 @@ def inspect_slots(build, key=None):
         if key and key != wp:
             continue
         plugin = observers.get(wp,{})
-        role = "external_1.15" if wp=="wp03" else "trusted" if wp in adapters else "none"
+        role = "external_1.20" if wp=="wp03" else "trusted" if wp in adapters else "none"
         inventory[wp] = {
             "name": row["name"], "status": row["status"], "owner": row["owner"] or None,
             "observer": plugin.get("module","builtin" if wp in build.LEGACY_KEYS else None),
             "diagnostics": plugin.get("diagnostics"), "observer_writes": False,
+            "binding": player_registry.BINDINGS.get(wp),
+            "missing": missing.get(wp, []) if role != "none" else ["reviewed player adapter", "route evidence", "regression"],
             "player": role, "routes": adapters.get(wp,{}).get("routes",{}),
             "hud": "native" if wp=="wp03" else "GUI025000" if (plugin or wp in adapters) else None,
         }
@@ -192,7 +196,7 @@ def demo(build):
     require(key, "No free observer slots")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        for name in ("build.py","test_wb14.py","tools/wp03_ascendance_115.lua"):
+        for name in ("build.py","test_wb14.py","tools/wp03_ascendance_120.lua"):
             (work/name).parent.mkdir(exist_ok=True)
             shutil.copyfile(root/name,work/name)
         shutil.copytree(root/"src",work/"src",ignore=shutil.ignore_patterns("engines"))
@@ -209,7 +213,7 @@ def main():
     subs.add_parser("demo")
     subs.add_parser("inspect", help="List compile-time SDK capabilities by weapon").add_argument("key",nargs="?")
     subs.add_parser("adapt").add_argument("key",choices=["wp09"])
-    existing = subs.add_parser("existing",help="Regression for wp09/wp10. Use tests/check_l0_sdk.py for 1.15.")
+    existing = subs.add_parser("existing",help="Regression for wp09/wp10. Use tests/check_l0_sdk.py for 1.20.")
     existing.add_argument("key",choices=["l0","wp09","wp10"],nargs="?",default="l0")
     engines = existing.add_mutually_exclusive_group()
     engines.add_argument("--release",type=Path,help="Use verified v1.2.2-test Charge Blade script")
@@ -242,7 +246,10 @@ def main():
         elif args.op=="diagnostics":
             diagnostics(build,args.key,args.dry_run)
         elif args.op=="migrate":
-            migrate(build,args.key,args.dry_run)
+            try:
+                migrate(build,args.key,args.dry_run)
+            except (OSError, ValueError) as exc:
+                raise SystemExit(f"{args.key} migration failed: {exc}") from exc
         else:
             check(build,args.key)
 

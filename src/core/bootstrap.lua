@@ -16,6 +16,7 @@ return function(mod,initialize_runtime)
         clear_candidate()
         if boot.phase=="ready" or boot.phase=="failed" then return end
         boot.phase="cancelled";mod.alive=false
+        if mod.player_conflict and _G[mod.GLOBAL_KEY]==mod then _G[mod.GLOBAL_KEY]=nil end
     end
 
     mod.shutdown=stop
@@ -61,13 +62,24 @@ return function(mod,initialize_runtime)
             local started,err=pcall(initialize_runtime)
             if not started then
                 local cleanup=mod.shutdown
-                if cleanup~=stop then pcall(cleanup) end
+                if cleanup~=stop and not mod.player_conflict then pcall(cleanup) end
                 mod.alive=false;boot.phase="failed";boot.error=tostring(err)
                 mod.stats.ready=false;mod.stats.errors=(mod.stats.errors or 0)+1
                 if log and log.error then log.error("[WB14] bootstrap failed: "..tostring(err)) end
             else
                 boot.phase=mod.stats.ready and "ready" or "failed"
                 boot.finished_at=os.clock();boot.last_wait_error=nil
+            end
+            if mod.player_conflict and (not started or not mod.stats.ready or cancelled) then
+                -- A module can fail after the shield engine loaded and before
+                -- lifecycle registered its shutdown handler.
+                if mod.shutdown~=stop then pcall(mod.shutdown)
+                elseif mod.weapon_host and mod.weapon_host.shutdown_all then
+                    pcall(mod.weapon_host.shutdown_all)
+                end
+                mod.alive=false;mod.stats.ready=false
+                if cancelled then boot.phase="cancelled" end
+                if _G[mod.GLOBAL_KEY]==mod then _G[mod.GLOBAL_KEY]=nil end
             end
             clear_candidate()
             if mod.save_status then mod.save_status() end

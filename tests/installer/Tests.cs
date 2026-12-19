@@ -131,8 +131,15 @@ namespace WB14.Setup
         static void Apply(Plan plan) { Transaction.Apply(plan, Program.Silent); }
         static void Core(Profile p, string baseDir)
         {
-            Check(p.Pack.Files.Count == 245 && p.Pack.Asc.Count == 30 && !p.Pack.Allowed("modinfo.ini"),
+            Check(p.Pack.Files.Count == 281 && p.Pack.Asc.Count == 34 && !p.Pack.Allowed("modinfo.ini"),
                   "payload");
+            string deep = Path.Combine(baseDir, new string('u', 244 - baseDir.Length - 70));
+            Guard.Folder(deep);
+            string backup = Path.Combine(deep, new string('a', 64) + ".bak");
+            Profile.PublishNew(backup, new byte[] { 17 });
+            Check(backup.Length == 244 && File.ReadAllBytes(backup).Single() == 17,
+                  "deep profile backup does not append a GUID to the final name");
+            Reject(() => Guard.Clean(backup + new string('x', 16)), "路径过长");
             Check(Guard.ValidateGame("  \"" + p.Root + "\\\" ") == p.Root, "quoted directory");
             Check(Guard.ValidateGame(p.Root.Replace('\\', '/') + "/" + Guard.GameExe) == p.Root,
                   "slashes and exe");
@@ -181,7 +188,7 @@ namespace WB14.Setup
             Check(LoaderSetting.Read(Guard.Utf8.GetBytes(key + "=maybe")).Updated == null, "unsupported config");
             Check(LoaderSetting.Read(new byte[] { 255, 42, 0, 0 }).Updated == null, "invalid encoding");
             var bad = Path.Combine(baseDir, "bad.zip");
-            Reject(() => p.Pack.AscSource(bad, p.Trace), "1.15 FMM ZIP");
+            Reject(() => p.Pack.AscSource(bad, p.Trace), "1.20 FMM ZIP");
             Reject(() => Payload.Library(bad, Payload.Ref, p.Trace), "非法文件名");
             Reject(() => Payload.Library(Path.Combine(baseDir, "duplicates.zip"), Payload.D2D, p.Trace),
                    "仅含一个");
@@ -189,12 +196,12 @@ namespace WB14.Setup
             Check(!Guard.IsNative(Path.Combine(p.Root, Guard.GameExe), true), "exe is not DLL");
             Check(!Guard.IsNative(bad, false), "non-PE");
             var package = Preview(p, Mode.Scan);
-            Check(package.Missing == 245 && package.AscMatches == 0 && package.Dependencies == 0 &&
+            Check(package.Missing == 281 && package.AscMatches == 0 && package.Dependencies == 0 &&
                       !package.CanRun,
                   "empty");
             Check(!Preview(p, Mode.Recover).CanRun, "nothing to recover");
             Check(!Preview(p, Mode.Uninstall, false, true).CanRun, "no known entry");
-            Check(Preview(p, Mode.Install).Changes.Count == 245 && !p.Pending && !File.Exists(p.Index), "dry run");
+            Check(Preview(p, Mode.Install).Changes.Count == 281 && !p.Pending && !File.Exists(p.Index), "dry run");
             var conflict = Guard.Under(p.Root, "reframework/autorun/wb14_wp10_duplicate.lua");
             ChangeFile(conflict, new byte[] { 1 });
             var blocked = Preview(p, Mode.Install);
@@ -249,7 +256,7 @@ namespace WB14.Setup
         static void Partial(Profile p)
         {
             var first = Preview(p, Mode.Install);
-            Check(first.Missing == 1 && first.Different == 1 && first.Matches == 243 && !first.CanRun,
+            Check(first.Missing == 1 && first.Different == 1 && first.Matches == 279 && !first.CanRun,
                   "no implicit replacement");
             Verify(p, Payload.Engine, "previous");
             Verify(p, Payload.Main, null);
@@ -271,9 +278,26 @@ namespace WB14.Setup
             Check(!p.Pending && !File.Exists(p.Index), "rollback after receipt");
             Verify(p, Payload.Engine, "previous");
             Verify(p, Payload.Main, null);
-            Transaction.Fault = null;
+            int locked = 0;
+            Transaction.Fault = (step, i) =>
+            {
+                if (step != "replace") return;
+                locked++;
+                throw new IOException("locked", unchecked((int)0x80070020));
+            };
+            Reject(() => Apply(approved), "已撤回");
+            Check(locked == 4 && !p.Pending && !File.Exists(p.Index), "retry limit and rollback");
+            Verify(p, Payload.Engine, "previous");
+            Transaction.Fault = (step, i) =>
+            {
+                if (step != "replace") return;
+                if (i == 0) throw new IOException("temporarily busy", unchecked((int)0x80070497));
+                locked++;
+            };
             Apply(approved);
-            Check(Preview(p, Mode.Scan).Matches == 245, "successful repair");
+            Transaction.Fault = null;
+            Check(locked == 5, "temporary replace error recovered");
+            Check(Preview(p, Mode.Scan).Matches == 281, "successful repair");
             Check(p.Ownership(Guard.Digest(p.Index)).Count == 2, "own only repaired files");
             Check(!Preview(p, Mode.Install).CanRun, "idempotent");
             var backup = p.BackupPath(Guard.Hash("previous"));
@@ -299,7 +323,7 @@ namespace WB14.Setup
             Check(corrupt, "damaged state must fail closed");
             ChangeFile(p.Index, bytes);
             var remove = Preview(p, Mode.Uninstall);
-            Check(remove.Changes.Count == 2 && remove.Kept == 243 && remove.Changes[0].Path == Payload.Main,
+            Check(remove.Changes.Count == 2 && remove.Kept == 279 && remove.Changes[0].Path == Payload.Main,
                   "selective uninstall");
             Transaction.Fault = (step, i) =>
             {
@@ -307,7 +331,7 @@ namespace WB14.Setup
             };
             Reject(() => Apply(remove), "已撤回");
             Transaction.Fault = null;
-            Check(Preview(p, Mode.Scan).Matches == 245 && File.ReadAllBytes(p.Index).SequenceEqual(bytes),
+            Check(Preview(p, Mode.Scan).Matches == 281 && File.ReadAllBytes(p.Index).SequenceEqual(bytes),
                   "restore pinned data and receipt");
             Apply(remove);
             Check(!p.Pending && !File.Exists(p.Index), "uninstalled");
@@ -319,7 +343,7 @@ namespace WB14.Setup
             var one = p.Pack.Files.Keys.First(k => k.StartsWith("natives/"));
             Put(p, one, "retain");
             var shared = Preview(p, Mode.Uninstall, false, true);
-            Check(shared.CanRun && shared.Changes.Count == 244 && shared.Kept == 1 &&
+            Check(shared.CanRun && shared.Changes.Count == 280 && shared.Kept == 1 &&
                       !shared.Changes.Any(x => x.Path == one),
                   "manual exact matches only");
             Verify(p, one, "retain");
@@ -362,10 +386,11 @@ namespace WB14.Setup
                 add.D2D = args[2];
             }
             var install = Plan.Build(p, add);
-            Check(install.CanRun && install.Changes.Count == (args.Length == 3 ? 278 : 246), "full plan");
+            Check(install.CanRun && install.Changes.Count == (args.Length == 3 ? 318 : 282), "full plan");
             Apply(install);
             var scan = Preview(p, Mode.Scan);
-            Check(scan.Matches == 245 && scan.Managed == 245 && scan.Dependencies == (args.Length == 3 ? 4 : 1),
+            Check(scan.Matches == 281 && scan.Managed == 281 && scan.Dependencies == (args.Length == 3 ? 2 : 1) &&
+                      scan.AscMatches == (args.Length == 3 ? 34 : 0) && !scan.OptionalWarning,
                   "full scan");
             Check(!Plan.Build(p, add).CanRun, "repeat full install");
             Check(!File.Exists(Guard.Under(p.Root, "modinfo.ini")) && !p.Pending, "no manager files");
@@ -377,12 +402,12 @@ namespace WB14.Setup
                 var deps = Plan.Build(p, new Options { Mode = Mode.Dependencies, D2D = args[2] });
                 Check(deps.Changes.Count == 1 && deps.Changes.First().Path == Payload.D2D, "dependencies only");
                 Apply(deps);
-                Check(Preview(p, Mode.Scan).Dependencies == 4, "fully repaired");
+                Check(Preview(p, Mode.Scan).Dependencies == 2, "fully repaired");
             }
             string asset = p.Pack.Files.Keys.First(k => k.StartsWith("natives/"));
             Put(p, asset, "user edit");
             var remove = Preview(p, Mode.Uninstall);
-            Check(remove.CanRun && remove.Kept == 1 && remove.Changes.Count == 244, "preserve user asset");
+            Check(remove.CanRun && remove.Kept == 1 && remove.Changes.Count == 280, "preserve user asset");
             Apply(remove);
             Verify(p, asset, "user edit");
             Verify(p, Payload.Config, cfg.Replace("false", "true"));
@@ -391,14 +416,14 @@ namespace WB14.Setup
             Restore(p, asset);
             Apply(Preview(p, Mode.Uninstall));
             var final = Preview(p, Mode.Scan);
-            Check(final.Managed == 0 && final.Missing == 245 && !File.Exists(p.Index) && !p.Pending,
+            Check(final.Managed == 0 && final.Missing == 281 && !File.Exists(p.Index) && !p.Pending,
                   "finish clean");
         }
         static void Upgrade(Profile p, string home, bool dependencies)
         {
             var old = Preview(p, Mode.Scan);
-            Check(old.Matches == 243 && old.Different == 2 && old.Missing == 0, "verified HUD02 input");
-            Check(old.Dependencies == (dependencies ? 4 : 0), "prerequisites before");
+            Check(old.Matches == 242 && old.Different == 3 && old.Missing == 36, "verified HUD02 input");
+            Check(old.Dependencies == (dependencies ? 2 : 0), "prerequisites before");
             var program = Console.Out;
             var output = new StringWriter();
             try
@@ -410,18 +435,18 @@ namespace WB14.Setup
                       "blocked upgrade");
                 Check(Program.Command(new[] { "repair", "--game", game, "--replace" }, home, p.Trace, p.Pack) == 0,
                       "preview");
-                Check(!File.Exists(p.Index) && Preview(p, Mode.Scan).Matches == 243, "no automatic changes");
+                Check(!File.Exists(p.Index) && Preview(p, Mode.Scan).Matches == 242, "no automatic changes");
                 Check(Program.Command(new[] { "repair", "--game", game, "--replace", "--apply" }, home, p.Trace,
                                       p.Pack) == (dependencies ? 0 : 2),
                       "authorized upgrade");
                 var upgraded = Preview(p, Mode.Scan);
-                Check(upgraded.Matches == 245 && upgraded.Managed == 2 &&
+                Check(upgraded.Matches == 281 && upgraded.Managed == 39 &&
                           upgraded.Dependencies == old.Dependencies,
-                      "two scripts only");
+                      "two scripts, a font and 36 private assets");
                 Check(Program.Command(new[] { "uninstall", "--game", p.Root, "--apply" }, home, p.Trace, p.Pack) ==
                           2,
                       "keep manual files");
-                Check(!p.Pending && !File.Exists(p.Index) && Preview(p, Mode.Scan).Matches == 243,
+                Check(!p.Pending && !File.Exists(p.Index) && Preview(p, Mode.Scan).Matches == 242,
                       "restore HUD02");
                 Check(output.ToString().Contains("仅预览") && output.ToString().Contains(Payload.Engine),
                       "console details");
@@ -432,34 +457,76 @@ namespace WB14.Setup
                 output.Dispose();
             }
         }
-        static void PriorPlayer(Profile p)
+        static void PriorPlayer(Profile p, string mode)
         {
+            bool previous = mode == "previous";
+            int count = previous ? 2 : 39;
+            string original = Guard.Digest(p.Destination(Payload.Main));
             var before = Preview(p, Mode.Install);
-            Check(before.Matches == 244 && before.Different == 1 && !before.CanRun, "rc.3 explicit upgrade");
-            Check(before.Results.Any(x => x.Name == Payload.Main && x.Status == "初版 rc.3"),
-                  "recognize old player");
+            Check(before.Matches == 281-count && before.Different == (previous ? 2 : 3) &&
+                  before.Missing == (previous ? 0 : 36) && !before.CanRun, "explicit upgrade");
+            if (!previous)
+            {
+                string label = mode == "rc3" ? "初版 rc.3" : "rc.3 修复版";
+                Check(before.Results.Any(x => x.Name == Payload.Main && x.Status == label), "old entry");
+                Check(original == (mode == "rc3" ? Payload.InitialMainSha : Payload.P0MainSha), "old SHA");
+            }
             var fix = Preview(p, Mode.Install, true);
-            Check(fix.Changes.Count == 1 && fix.Changes[0].Path == Payload.Main &&
-                      fix.Changes[0].Before == Payload.InitialMainSha,
-                  "only the entry is updated");
+            Check(fix.Changes.Count == count && fix.Changes.Last().Path == Payload.Main &&
+                  fix.Changes.Last().Before == original && fix.Changes[count-2].Path == Payload.Engine,
+                  "upgrade engine before entry");
             Transaction.Fault = (step, i) =>
             {
-                if (step == "after" && i == 0) throw new IOException("interrupted upgrade");
+                if (step == "after" && i == count-1) throw new IOException("interrupted upgrade");
             };
             Reject(() => Apply(fix), "已撤回");
             Transaction.Fault = null;
-            Check(!p.Pending && Guard.Digest(p.Destination(Payload.Main)) == Payload.InitialMainSha,
-                  "old entry intact");
+            Check(!p.Pending && Guard.Digest(p.Destination(Payload.Main)) == original &&
+                  Preview(p, Mode.Scan).Missing == before.Missing, "old files intact");
             Apply(fix);
             var scan = Preview(p, Mode.Scan);
-            Check(scan.Matches == 245 && scan.Managed == 1 && !Preview(p, Mode.Install).CanRun,
+            Check(scan.Matches == 281 && scan.Managed == count && !Preview(p, Mode.Install).CanRun,
                   "upgrade ownership");
             Check(!Preview(p, Mode.Uninstall, false, true).CanRun, "do not separate shared files on restore");
             var undo = Preview(p, Mode.Uninstall);
-            Check(undo.Changes.Count == 1 && undo.Kept == 244, "leave hand-installed files alone");
+            Check(undo.Changes.Count == count && undo.Kept == 281-count, "leave hand-installed files alone");
             Apply(undo);
-            Check(!p.Pending && Guard.Digest(p.Destination(Payload.Main)) == Payload.InitialMainSha,
-                  "manual rollback");
+            Check(!p.Pending && Guard.Digest(p.Destination(Payload.Main)) == original, "manual rollback");
+        }
+
+        static void Independent(Profile p, string[] args)
+        {
+            // Only the loader and framework are required. Neither optional component is selected.
+            Apply(Plan.Build(p, new Options { Mode = Mode.Install, Ref = args[1], EnableLoader = true }));
+            var bare = Preview(p, Mode.Scan);
+            Check(bare.Matches == 281 && bare.Dependencies == 2 && bare.AscMatches == 0 &&
+                  bare.Problems == 0 && !bare.OptionalWarning, "standalone without Long Sword or D2D");
+            Verify(p, Payload.D2D, null);
+            foreach (var key in p.Pack.Asc.Keys) Verify(p, key, null);
+            Put(p, "hid.dll", "different shared library");
+            Check(Preview(p, Mode.Scan).Problems == 0, "shared library does not imply a provider");
+            var selected = new Options { Mode = Mode.Dependencies, Asc = args[0] };
+            Check(!Plan.Build(p, selected).CanRun, "no mixed shared libraries");
+            Put(p, "hid.dll", null);
+            string config = "reframework/data/UserDataExtension/AscendanceLongSword/20_pad.json";
+            Put(p, config, "personal");
+            var changed = Plan.Build(p, selected);
+            Check(changed.OptionalWarning && changed.Blocks.Count > 0 && !changed.CanRun,
+                  "report and protect partial provider with edited config");
+            Verify(p, config, "personal");
+            Put(p, config, null);
+            Apply(Plan.Build(p, selected));
+            Check(Preview(p, Mode.Scan).AscMatches == 34, "opt in to exact FMM");
+            Put(p, config, null);
+            var partial = Plan.Build(p, selected);
+            Check(partial.OptionalWarning && partial.Changes.Count == 1 && partial.Changes[0].Path == config,
+                  "only fill missing provider file");
+            Apply(partial);
+            Check(Preview(p, Mode.Scan).Problems == 0, "completed provider");
+            Put(p, config, "personal");
+            Check(Preview(p, Mode.Scan).OptionalWarning && !Plan.Build(p, selected).CanRun,
+                  "never replace custom settings");
+            Verify(p, config, "personal");
         }
 
         static void Framework(Profile p, string home, string[] args)
@@ -539,8 +606,13 @@ namespace WB14.Setup
             var home = Path.GetDirectoryName(Path.GetDirectoryName(p.Dir));
             switch (mode)
             {
+            case "independent":
+                Independent(p, args);
+                break;
             case "rc3":
-                PriorPlayer(p);
+            case "p0":
+            case "previous":
+                PriorPlayer(p, mode);
                 break;
             case "framework":
                 Framework(p, home, args);
@@ -560,7 +632,7 @@ namespace WB14.Setup
             case "prepare":
                 Apply(Plan.Build(p, new Options { Mode = Mode.Dependencies, EnableLoader = true, Asc = args[0],
                                                   Ref = args[1], D2D = args[2] }));
-                Check(Preview(p, Mode.Scan).Dependencies == 4, "isolated local dependencies");
+                Check(Preview(p, Mode.Scan).Dependencies == 2, "isolated local dependencies");
                 break;
             case "hud02":
                 Upgrade(p, home, args.Length == 3);

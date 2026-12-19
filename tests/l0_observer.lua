@@ -25,7 +25,7 @@ assert(not mod.active_plugin and not mod.input.buf and mod.input.stats.queued==0
 keyState[0x5A]=false
 switch(3)
 local obs=mod.stats.weapon_host.engines.wp03
-assert(obs.ready and obs.version=="1.15" and not obs.sheathed)
+assert(obs.ready and obs.version=="1.20" and not obs.sheathed)
 weaponDrawn=false
 keyState[0x5A]=true
 native._WpOffBoostHoldSeconds=.2

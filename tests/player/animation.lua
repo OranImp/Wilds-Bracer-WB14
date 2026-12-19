@@ -73,11 +73,16 @@ if mode=="switch" or mode=="restore_fail" then
     assert(#decisions==1 and decisions[1]==false and #played==1 and played[1]==0)
     assert(settings.prefer("wp10","auto"));tick(3,.05)
     assert(#decisions==2 and decisions[2]==true and #played==1 and sets==0)
-    if mode=="restore_fail" then assert(mod.stats.native2.animation.state=="restore_failed") end
+    if mode=="restore_fail" then
+        assert(mod.stats.native2.animation.state=="restore_failed")
+        assert(mod.stats.player.recovery=="reload" and not mod.active_plugin)
+        wpType=9;tick(4,.016)
+        assert(not mod.active_plugin and #decisions==2)
+    end
 elseif mode=="refuse" then
     assert(#decisions==1 and decisions[1]==false and #played==0)
 elseif mode=="normal" or mode=="swap" or mode=="takeover" or mode=="expired" or mode=="replaced"
-    or mode=="restart" or mode=="interrupt" or mode=="late" then
+    or mode=="restart" or mode=="interrupt" or mode=="late" or mode=="resume" or mode=="yield_recover" or mode=="lost_at_end" then
     assert(#played==1 and played[1]==0,stat.phase)
     layer.Frame=24;tick(1,.016);assert(#played==1)
     layer.Frame=25;tick(3,.016)
@@ -85,6 +90,22 @@ elseif mode=="normal" or mode=="swap" or mode=="takeover" or mode=="expired" or 
     if mode=="restart" then
         assert(b.activate("test"));tick(3,.016)
         assert(#played==3 and played[3]==0 and stat.phase=="deploy")
+    elseif mode=="resume" or mode=="yield_recover" then
+        if mode=="resume" then
+            local old=pmObj.get_field
+            pmObj.get_field=function() return true end
+            tick(2,.05);pmObj.get_field=old
+        else
+            mod.cfg.yield_wp10=true;tick(2,.05);mod.cfg.yield_wp10=false
+        end
+        tick(8,.05)
+        assert(#played==2 and b.is_active())
+        assert(b.activate("test",true));tick(5,.05)
+        assert(#played==3 and played[3]==0)
+    elseif mode=="lost_at_end" then
+        assert(model.claim("wp10","takeover",true,"active"))
+        s.remaining=.003;tick(3,.016)
+        assert(#played==2 and not stat.retracts)
     elseif mode=="normal" then
         s.remaining=.003;tick(2,.016)
         assert(#played==3 and played[3]==2 and not mesh.Enabled and not mesh.DrawDefault)

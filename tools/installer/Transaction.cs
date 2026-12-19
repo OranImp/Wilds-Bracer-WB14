@@ -13,7 +13,10 @@ namespace WB14.Setup
 #endif
         private static string Temp(string file, string id, bool rollback)
         {
-            return file + ".wb14-" + id.Substring(0, 16) + (rollback ? "-undo" : "") + ".tmp";
+            string legacy = file + ".wb14-" + id.Substring(0, 16) + (rollback ? "-undo" : "") + ".tmp";
+            if (legacy.Length < 260) return legacy;
+            string shortName = "wb14-" + Guard.Hash(legacy).Substring(0, 20) + ".tmp";
+            return Path.Combine(Path.GetDirectoryName(file), shortName);
         }
 
         private static void Check(string file, string hash)
@@ -47,13 +50,34 @@ namespace WB14.Setup
                 Guard.Folder(Path.GetDirectoryName(file));
                 string temp = Temp(file, id, rollback);
                 Guard.NewFile(temp, c.Bytes);
-                Check(temp, c.After);
-                Guard.Stopped();
-                Check(file, c.Before);
-                if (c.Before == Guard.Missing)
-                    File.Move(temp, file);
-                else
-                    File.Replace(temp, file, null);
+                for (int attempt = 0; ; attempt++)
+                {
+                    Guard.Stopped();
+                    Check(temp, c.After);
+                    Check(file, c.Before);
+                    if (c.Before == Guard.Missing)
+                    {
+                        File.Move(temp, file);
+                        break;
+                    }
+                    try
+                    {
+#if INSTALLER_TESTS
+                        if (Fault != null) Fault("replace", attempt);
+#endif
+                        File.Replace(temp, file, null);
+                        break;
+                    }
+                    catch (IOException error)
+                    {
+                        // Sharing/lock violations or ERROR_UNABLE_TO_REMOVE_REPLACED.
+                        // Never retry a partial rename, a changed file or an ACL failure.
+                        int code = error.HResult & 0xffff;
+                        if (attempt >= 3 || (code != 32 && code != 33 && code != 1175)) throw;
+                        p.Trace.Write("替换暂时失败 " + code + "，重新核对后重试 " + c.Path);
+                        Thread.Sleep(80 << attempt);
+                    }
+                }
             }
             Check(file, c.After);
             p.Trace.Write((rollback ? "已撤回 " : "已完成 ") + c.Record);
@@ -185,7 +209,8 @@ namespace WB14.Setup
                 string file = p.Destination(c.Path);
                 Check(file, c.Before);
                 if (!OriginalInPackage(p, c)) p.Backup(file, c.Before);
-                Guard.Require(!Guard.Probe(Temp(file, id, false), false), "暂存位置冲突。");
+                Guard.Require(!Guard.Probe(Temp(file, id, false), false) &&
+                              !Guard.Probe(Temp(file, id, true), false), "暂存位置冲突。");
                 log.Write("预备 " + c.Reason + " " + c.Record);
                 progress(++i, total, "备份与校验");
             }

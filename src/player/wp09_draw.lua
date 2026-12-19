@@ -69,6 +69,17 @@ do
         local ok,matches=pcall(current,h,s)
         return ok and matches==true
     end
+    local function attack_busy()
+        return quick.pending or quick.session or axe.pending or axe.session or axe.counter
+            or sword.spin or boost.neutral or mod.full_release.session
+    end
+    -- The physical down state is sampled even when this edge is discarded.
+    -- Do not replace the first ticket, queue across recovery or block G.
+    function d.busy()
+        return d.drawing or d.requesting or attack_busy()
+            or (boost.key_pending and boost.key_pending.driver_stowed)
+            or (boost.intent and boost.intent.single and os.clock()<=boost.intent.expires)
+    end
     -- Drop a rejected single-key attempt at the time of the press. It must
     -- not survive a recharge or a change of enabled techniques.
     function d.can_queue(mode)
@@ -105,8 +116,7 @@ do
             and (ready(api.sword_mode) or ready(api.axe_mode))
             and boost.ready and boost.initialized and boost.available()
             and (boost.state.phase=="inactive" or boost.can_start())
-            and not (quick.pending or quick.session or axe.pending or axe.session or axe.counter
-                or sword.spin or boost.neutral or mod.full_release.session)
+            and not attack_busy()
             and not boost.area_blocked(h,s.category==0)
             and not mod.dismount_input.current(h)
     end

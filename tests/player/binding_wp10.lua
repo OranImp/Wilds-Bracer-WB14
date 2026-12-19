@@ -1,0 +1,5 @@
+local p=assert(mod.weapons[10])
+assert(p.bracer.dev.boost_cost==200 and p.bracer.dev.boost_seconds==24)
+assert(p.bracer.audio=="shared" and p.bracer.effect=="shared")
+switch(10)
+assert(b.profile()==p.bracer.dev and mod.weapon_sdk.current(p.id))

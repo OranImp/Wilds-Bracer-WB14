@@ -41,15 +41,16 @@
         lease=nil
         if not old then return end
         restoring=old
+        st.last_release="restored"
         for i=#flags,1,-1 do
             local f=flags[i]
             if old.revoked then break end
             if old[f[2]] then
                 local ok,restored=pcall(change,old.key,f,false,old.wp)
-                if not ok or not restored then st.lost=st.lost+1;break end
+                if not ok or not restored then st.lost=st.lost+1;st.last_release="unverified";break end
             end
         end
-        if old.revoked then st.revocations=(st.revocations or 0)+1 end
+        if old.revoked then st.last_release="revoked";st.revocations=(st.revocations or 0)+1 end
         restoring=nil
         mod.status_dirty=true
     end
